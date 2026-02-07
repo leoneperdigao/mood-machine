@@ -18,10 +18,7 @@ ENV/
 *.swo
 *~
 .DS_Store
-output/*.wav
-output/*.mp3
-output/*.flac
+output/*
 !output/.gitkeep
-samples/*.wav
-samples/*.mp3
+samples/*
 !samples/.gitkeep
