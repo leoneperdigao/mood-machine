@@ -1,0 +1,218 @@
+"""
+Mixer — takes rendered stems and produces a final stereo master.
+
+Applies per-stem levels, panning, effects, and master processing.
+"""
+
+from __future__ import annotations
+
+import os
+import numpy as np
+from pathlib import Path
+
+from mood_machine.synth.core import (
+    SAMPLE_RATE,
+    db_to_gain,
+    normalize,
+    pan_stereo,
+    stereo_mix,
+    numpy_to_pydub,
+)
+from mood_machine.mixing import effects
+
+
+# Default stereo panning for each stem (-1 = hard left, 0 = centre, 1 = hard right)
+DEFAULT_PAN: dict[str, float] = {
+    "kick":     0.0,
+    "snare":    0.0,
+    "hihat":    0.25,
+    "clap":     -0.15,
+    "bass":     0.0,
+    "pads":     0.0,   # will be stereo-widened separately
+    "textures": 0.0,   # will be stereo-widened separately
+    "vocals":   0.0,
+}
+
+
+class Mixer:
+    """Mix stems to stereo, apply effects, and export."""
+
+    def __init__(
+        self,
+        stems: dict[str, np.ndarray],
+        levels: dict[str, float] | None = None,
+        bpm: float = 78.0,
+        vocal_reverb_wet: float = 0.40,
+        vocal_delay_wet: float = 0.15,
+        vocal_delay_beats: int = 3,
+        sr: int = SAMPLE_RATE,
+    ) -> None:
+        self.stems = stems
+        self.levels = levels or {}
+        self.bpm = bpm
+        self.vocal_reverb_wet = vocal_reverb_wet
+        self.vocal_delay_wet = vocal_delay_wet
+        self.vocal_delay_beats = vocal_delay_beats
+        self.sr = sr
+
+    # ------------------------------------------------------------------ #
+    #  Main mix
+    # ------------------------------------------------------------------ #
+
+    def mix(self) -> np.ndarray:
+        """Mix all stems to a stereo float64 array ``(N, 2)``."""
+        # Determine common length
+        max_len = max(len(s) for s in self.stems.values())
+
+        mixed_stereo_parts: list[np.ndarray] = []
+
+        for name, mono in self.stems.items():
+            if np.max(np.abs(mono)) < 1e-10:
+                continue  # skip silent stems
+
+            audio = mono.copy()
+
+            # -- Per-stem effects --
+            audio = self._apply_stem_effects(name, audio)
+
+            # -- Level --
+            level_db = self.levels.get(name, 0.0)
+            if level_db is None:
+                level_db = 0.0
+            audio *= db_to_gain(float(level_db))
+
+            # -- Pad to common length --
+            if len(audio) < max_len:
+                audio = np.pad(audio, (0, max_len - len(audio)))
+            else:
+                audio = audio[:max_len]
+
+            # -- Pan to stereo --
+            pan_val = DEFAULT_PAN.get(name, 0.0)
+            stereo = pan_stereo(audio, pan_val)
+
+            # -- Stereo widen pads & textures --
+            if name in ("pads", "textures"):
+                stereo = effects.stereo_widen(stereo, amount=0.6)
+
+            mixed_stereo_parts.append(stereo)
+
+        if not mixed_stereo_parts:
+            return np.zeros((max_len, 2))
+
+        # -- Sum all stereo parts --
+        master = stereo_mix(*mixed_stereo_parts)
+
+        # -- Master processing --
+        master = self._master_chain(master)
+
+        return master
+
+    # ------------------------------------------------------------------ #
+    #  Per-stem effects
+    # ------------------------------------------------------------------ #
+
+    def _apply_stem_effects(self, name: str, audio: np.ndarray) -> np.ndarray:
+        """Apply effects specific to each stem type."""
+
+        if name == "vocals":
+            # Reverb
+            if self.vocal_reverb_wet > 0:
+                audio = effects.reverb(
+                    audio, wet=self.vocal_reverb_wet,
+                    room_size=0.7, damping=0.5, sr=self.sr,
+                )
+            # Delay (synced to BPM)
+            if self.vocal_delay_wet > 0:
+                delay_time = (60.0 / self.bpm) * (self.vocal_delay_beats / 2)
+                audio = effects.delay(
+                    audio, delay_time=delay_time,
+                    feedback=0.3, wet=self.vocal_delay_wet, sr=self.sr,
+                )
+            # Gentle compression with makeup gain
+            audio = effects.compress(audio, threshold_db=-15, ratio=3, makeup_db=8)
+            # Normalize after effects so the level fader is predictable
+            peak = np.max(np.abs(audio))
+            if peak > 1e-6:
+                audio = audio / peak * 0.85
+
+        elif name == "snare":
+            # Short reverb on snare for that trip-hop crack
+            audio = effects.reverb(audio, wet=0.20, room_size=0.5, damping=0.6, sr=self.sr)
+
+        elif name == "kick":
+            # Gentle compression to tighten kick
+            audio = effects.compress(audio, threshold_db=-10, ratio=2.5)
+
+        elif name == "pads":
+            # Light reverb for space
+            audio = effects.reverb(audio, wet=0.25, room_size=0.8, damping=0.4, sr=self.sr)
+
+        return audio
+
+    # ------------------------------------------------------------------ #
+    #  Master chain
+    # ------------------------------------------------------------------ #
+
+    def _master_chain(self, stereo: np.ndarray) -> np.ndarray:
+        """Apply master bus processing."""
+        # Gentle bus compression
+        stereo = effects.compress(stereo, threshold_db=-12, ratio=2.5, makeup_db=1.0)
+
+        # Subtle saturation for warmth
+        stereo = effects.soft_clip(stereo, drive=1.15)
+
+        # Low-end tightening: slight high-pass at 30 Hz
+        from mood_machine.synth.core import highpass
+        for ch in range(2):
+            stereo[:, ch] = highpass(stereo[:, ch], 30, self.sr, order=2)
+
+        # EQ: slight high-shelf cut for "vintage" feel
+        stereo = effects.high_shelf(stereo, gain_db=-1.5, freq=10000, sr=self.sr)
+
+        # Final normalise to -1 dBFS
+        peak = np.max(np.abs(stereo))
+        if peak > 0:
+            target = db_to_gain(-1.0)
+            stereo *= target / peak
+
+        # Fade in (very short, avoid clicks)
+        stereo = effects.fade_in(stereo, duration=0.05, sr=self.sr)
+
+        return stereo
+
+    # ------------------------------------------------------------------ #
+    #  Export helpers
+    # ------------------------------------------------------------------ #
+
+    def export_wav(self, stereo: np.ndarray, path: str | Path) -> Path:
+        """Export stereo master to WAV."""
+        path = Path(path)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        seg = numpy_to_pydub(stereo, self.sr)
+        seg.export(str(path), format="wav")
+        return path
+
+    def export_mp3(self, stereo: np.ndarray, path: str | Path,
+                   bitrate: str = "192k") -> Path:
+        """Export stereo master to MP3 (requires ffmpeg)."""
+        path = Path(path)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        seg = numpy_to_pydub(stereo, self.sr)
+        seg.export(str(path), format="mp3", bitrate=bitrate)
+        return path
+
+    def export_stems(self, stems: dict[str, np.ndarray],
+                     directory: str | Path) -> list[Path]:
+        """Export individual stems as WAV files."""
+        directory = Path(directory)
+        directory.mkdir(parents=True, exist_ok=True)
+        paths = []
+        for name, audio in stems.items():
+            if np.max(np.abs(audio)) < 1e-10:
+                continue
+            p = directory / f"stem_{name}.wav"
+            seg = numpy_to_pydub(audio, self.sr)
+            seg.export(str(p), format="wav")
+            paths.append(p)
+        return paths
