@@ -1,0 +1,55 @@
+# Mood Machine — Paranoid preset
+# Tense, claustrophobic, industrial edges — Massive Attack / Mezzanine vibes
+
+mood: paranoid
+bpm: 85
+key: Am
+time_signature: 4/4
+
+synth:
+  pad_filter_cutoff: 1800
+  pad_attack: 0.6
+  pad_release: 1.5
+  pad_detune_cents: 12
+  bass_character: distorted
+  drum_tone: crisp
+
+drums:
+  pattern_style: standard
+  swing: 0.55
+  velocity_variation: 0.30
+  hihat_density: 0.75
+
+vocals:
+  tts_speed: normal
+  reverb_wet: 0.30
+  delay_wet: 0.20
+  delay_time_beats: 4
+
+textures:
+  vinyl_crackle_level: 0.08
+  ambient_level: 0.12
+  tape_hiss_level: 0.06
+
+levels:
+  kick: 0
+  snare: -1
+  hihat: -7
+  bass: -2
+  pads: -10
+  vocals: 2
+  textures: -18
+
+arrangement:
+  intro_bars: 4
+  verse1_bars: 16
+  break_bars: 4
+  verse2_bars: 16
+  bridge_bars: 8
+  outro_bars: 8
+
+progression:
+  - { root: A, type: minor,  bars: 2 }
+  - { root: E, type: minor,  bars: 2 }
+  - { root: F, type: major,  bars: 2 }
+  - { root: G, type: major,  bars: 2 }

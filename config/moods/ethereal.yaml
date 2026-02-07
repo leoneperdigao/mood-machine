@@ -1,0 +1,55 @@
+# Mood Machine — Ethereal preset
+# Floaty, shimmering, dream-like — Cocteau Twins meet Air
+
+mood: ethereal
+bpm: 70
+key: Dm
+time_signature: 4/4
+
+synth:
+  pad_filter_cutoff: 2200
+  pad_attack: 2.0
+  pad_release: 3.5
+  pad_detune_cents: 6
+  bass_character: deep
+  drum_tone: lo-fi
+
+drums:
+  pattern_style: sparse
+  swing: 0.58
+  velocity_variation: 0.15
+  hihat_density: 0.35
+
+vocals:
+  tts_speed: slow
+  reverb_wet: 0.55
+  delay_wet: 0.25
+  delay_time_beats: 3
+
+textures:
+  vinyl_crackle_level: 0.18
+  ambient_level: 0.14
+  tape_hiss_level: 0.03
+
+levels:
+  kick: 0
+  snare: -3
+  hihat: -10
+  bass: -4
+  pads: -8
+  vocals: 1
+  textures: -16
+
+arrangement:
+  intro_bars: 12
+  verse1_bars: 16
+  break_bars: 8
+  verse2_bars: 16
+  bridge_bars: 8
+  outro_bars: 12
+
+progression:
+  - { root: D, type: minor7,  bars: 2 }
+  - { root: Bb, type: major7, bars: 2 }
+  - { root: G, type: minor7,  bars: 2 }
+  - { root: A, type: sus4,    bars: 2 }

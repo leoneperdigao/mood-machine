@@ -1,0 +1,55 @@
+# Mood Machine — Melancholic preset
+# Slow, heavy, dark — Portishead / Dummy-era vibes
+
+mood: melancholic
+bpm: 75
+key: Am
+time_signature: 4/4
+
+synth:
+  pad_filter_cutoff: 1400
+  pad_attack: 1.2
+  pad_release: 2.5
+  pad_detune_cents: 8
+  bass_character: warm       # warm | deep | distorted
+  drum_tone: dark            # dark | crisp | lo-fi
+
+drums:
+  pattern_style: sparse      # sparse | standard | busy
+  swing: 0.62
+  velocity_variation: 0.20
+  hihat_density: 0.5         # 0.0–1.0
+
+vocals:
+  tts_speed: slow
+  reverb_wet: 0.45
+  delay_wet: 0.15
+  delay_time_beats: 3        # delay in eighth-notes
+
+textures:
+  vinyl_crackle_level: 0.14
+  ambient_level: 0.08
+  tape_hiss_level: 0.04
+
+levels:                       # dB relative to kick
+  kick: 0
+  snare: -2
+  hihat: -9
+  bass: -3
+  pads: -11
+  vocals: 2
+  textures: -20
+
+arrangement:
+  intro_bars: 8
+  verse1_bars: 16
+  break_bars: 4
+  verse2_bars: 16
+  bridge_bars: 8
+  outro_bars: 8
+
+progression:
+  - { root: A, type: minor7, bars: 2 }
+  - { root: F, type: major7, bars: 2 }
+  - { root: D, type: minor7, bars: 2 }
+  - { root: E, type: dom7,   bars: 2 }
