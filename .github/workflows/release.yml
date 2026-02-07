@@ -1,0 +1,187 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"          # Trigger on version tags: v0.1.0, v1.0.0-beta, etc.
+
+  workflow_dispatch:   # Allow manual triggering from the Actions tab
+    inputs:
+      mood:
+        description: "Mood preset"
+        required: true
+        default: "melancholic"
+        type: choice
+        options:
+          - melancholic
+          - paranoid
+          - ethereal
+      bpm:
+        description: "BPM (leave blank for preset default)"
+        required: false
+        type: string
+      seed:
+        description: "Random seed for reproducibility"
+        required: false
+        type: string
+      vocal_engine:
+        description: "Vocal engine"
+        required: true
+        default: "gtts"
+        type: choice
+        options:
+          - gtts
+          - silent
+
+permissions:
+  contents: write     # needed for creating GitHub releases
+
+jobs:
+  generate-and-release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      # ── Setup ──────────────────────────────────────────────────────
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install ffmpeg
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+
+      - name: Install dependencies
+        run: uv sync
+
+      # ── Resolve parameters ─────────────────────────────────────────
+      - name: Set generation parameters
+        id: params
+        run: |
+          if [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
+            echo "mood=${{ inputs.mood }}" >> "$GITHUB_OUTPUT"
+            echo "bpm=${{ inputs.bpm }}" >> "$GITHUB_OUTPUT"
+            echo "seed=${{ inputs.seed }}" >> "$GITHUB_OUTPUT"
+            echo "vocal_engine=${{ inputs.vocal_engine }}" >> "$GITHUB_OUTPUT"
+          else
+            # Tag-triggered: use defaults
+            echo "mood=melancholic" >> "$GITHUB_OUTPUT"
+            echo "bpm=" >> "$GITHUB_OUTPUT"
+            echo "seed=" >> "$GITHUB_OUTPUT"
+            echo "vocal_engine=gtts" >> "$GITHUB_OUTPUT"
+          fi
+
+      # ── Generate track ─────────────────────────────────────────────
+      - name: Generate track with release bundle
+        id: generate
+        run: |
+          ARGS="--mood ${{ steps.params.outputs.mood }}"
+          ARGS="$ARGS --vocal-engine ${{ steps.params.outputs.vocal_engine }}"
+          ARGS="$ARGS --release"
+
+          if [[ -n "${{ steps.params.outputs.bpm }}" ]]; then
+            ARGS="$ARGS --bpm ${{ steps.params.outputs.bpm }}"
+          fi
+
+          if [[ -n "${{ steps.params.outputs.seed }}" ]]; then
+            ARGS="$ARGS --seed ${{ steps.params.outputs.seed }}"
+          fi
+
+          uv run python generate_track.py $ARGS
+
+          # Find the generated zip and metadata
+          ZIP=$(find output -name '*.zip' -type f | head -1)
+          META=$(find output -name '*_metadata.json' -type f | head -1)
+          MP3=$(find output -name '*.mp3' -type f ! -name '*instrumental*' | head -1)
+          WAV=$(find output -name '*.wav' -type f ! -name '*instrumental*' ! -path '*/stems/*' | head -1)
+          LYRICS=$(find output -name '*_lyrics.txt' -type f | head -1)
+
+          echo "zip=$ZIP" >> "$GITHUB_OUTPUT"
+          echo "meta=$META" >> "$GITHUB_OUTPUT"
+          echo "mp3=$MP3" >> "$GITHUB_OUTPUT"
+          echo "wav=$WAV" >> "$GITHUB_OUTPUT"
+          echo "lyrics=$LYRICS" >> "$GITHUB_OUTPUT"
+
+          # Extract title from metadata for release name
+          TITLE=$(python3 -c "import json; print(json.load(open('$META'))['title'])")
+          echo "title=$TITLE" >> "$GITHUB_OUTPUT"
+
+      # ── Quality gate ───────────────────────────────────────────────
+      - name: Run quality check
+        run: |
+          WAV="${{ steps.generate.outputs.wav }}"
+          uv run python -m mood_machine.quality "$WAV"
+
+      # ── Create GitHub Release ──────────────────────────────────────
+      - name: Determine release tag
+        id: tag
+        run: |
+          if [[ "${{ github.event_name }}" == "push" ]]; then
+            echo "tag=${{ github.ref_name }}" >> "$GITHUB_OUTPUT"
+          else
+            echo "tag=release-$(date -u +%Y%m%d-%H%M%S)" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Create tag for manual dispatch
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git tag "${{ steps.tag.outputs.tag }}" -m "Automated release: ${{ steps.generate.outputs.title }}"
+          git push origin "${{ steps.tag.outputs.tag }}"
+
+      - name: Build release notes
+        id: notes
+        run: |
+          META="${{ steps.generate.outputs.meta }}"
+          MOOD=$(python3 -c "import json; print(json.load(open('$META'))['mood'])")
+          BPM=$(python3 -c "import json; print(json.load(open('$META'))['bpm'])")
+          KEY=$(python3 -c "import json; print(json.load(open('$META'))['key'])")
+          DUR=$(python3 -c "import json; d=json.load(open('$META'))['duration_seconds']; print(f'{d/60:.1f} min')")
+          VER=$(python3 -c "import json; print(json.load(open('$META'))['generator_version'])")
+
+          cat > /tmp/release_notes.md << EOF
+          ## 🎵 ${{ steps.generate.outputs.title }}
+
+          | Property | Value |
+          |----------|-------|
+          | Mood | \`${MOOD}\` |
+          | BPM | ${BPM} |
+          | Key | \`${KEY}\` |
+          | Duration | ${DUR} |
+          | Generator | mood-machine v${VER} |
+
+          ### 📦 Included assets
+
+          - **MP3** — ready-to-play master
+          - **WAV** — lossless master
+          - **ZIP bundle** — master + instrumental + stems + lyrics + metadata JSON
+
+          ### 🎛️ How to use
+
+          1. Download the **MP3** for quick listening
+          2. Download the **ZIP** for the full production package (stems, instrumental, lyrics)
+          3. Import stems into your DAW for remixing
+
+          ---
+          *Generated automatically by [Mood Machine](https://github.com/${{ github.repository }})*
+          EOF
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.tag.outputs.tag }}
+          name: "🎵 ${{ steps.generate.outputs.title }}"
+          body_path: /tmp/release_notes.md
+          draft: false
+          prerelease: false
+          files: |
+            ${{ steps.generate.outputs.mp3 }}
+            ${{ steps.generate.outputs.zip }}
+            ${{ steps.generate.outputs.lyrics }}

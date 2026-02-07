@@ -80,6 +80,13 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         default=None,
         help="Output directory (default: ./output)",
     )
+    p.add_argument(
+        "--release",
+        "-r",
+        action="store_true",
+        default=False,
+        help="Package a release-ready ZIP bundle with metadata",
+    )
 
     return p.parse_args(argv)
 
@@ -91,6 +98,10 @@ def main(argv: list[str] | None = None) -> None:
     from mood_machine.config import build_config
     from mood_machine.pipeline import MoodMachinePipeline
 
+    extra = {}
+    if args.release:
+        extra["release"] = True
+
     config = build_config(
         mood=args.mood,
         bpm=args.bpm,
@@ -99,6 +110,7 @@ def main(argv: list[str] | None = None) -> None:
         vocal_engine=args.vocal_engine,
         vocal_text=args.text,
         output_dir=args.output,
+        extra_overrides=extra if extra else None,
     )
 
     pipeline = MoodMachinePipeline(config)
@@ -106,7 +118,14 @@ def main(argv: list[str] | None = None) -> None:
 
     # Print summary
     print("\n── Generated Files ──")
-    for key in ("output_path", "mp3_path", "instrumental_path", "lyrics_path"):
+    for key in (
+        "output_path",
+        "mp3_path",
+        "instrumental_path",
+        "lyrics_path",
+        "release_zip",
+        "release_metadata",
+    ):
         if key in result:
             print(f"  {key}: {result[key]}")
 

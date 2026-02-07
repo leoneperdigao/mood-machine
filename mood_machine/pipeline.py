@@ -17,6 +17,7 @@ from mood_machine.config import MoodConfig
 from mood_machine.lyrics.generator import LyricGenerator
 from mood_machine.mixing.mixer import Mixer
 from mood_machine.quality import run_quality_check
+from mood_machine.release import package_release
 from mood_machine.sequencer.arranger import Arranger
 from mood_machine.synth.core import SAMPLE_RATE
 from mood_machine.vocals.engine import get_vocal_engine
@@ -218,6 +219,14 @@ class MoodMachinePipeline:
             for i, v in enumerate(verses, 1):
                 f.write(f"── Verse {i} ──\n{v}\n\n")
         result["lyrics_path"] = str(lyrics_path)
+
+        # ── 6. Release packaging (optional) ────────────────────────
+        if self.config.get("release", False):
+            print("[6/6] Packaging release bundle …")
+            bundle = package_release(result, output_dir=output_dir)
+            result["release_zip"] = str(bundle["zip_path"])
+            result["release_metadata"] = str(bundle["metadata_path"])
+            result["release_bundle_name"] = bundle["bundle_name"]
 
         elapsed = time.time() - t0
         print(f"\n{'=' * 60}")
