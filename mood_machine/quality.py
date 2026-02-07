@@ -11,23 +11,19 @@ Each check returns a :class:`CheckResult` with a severity
 
 from __future__ import annotations
 
-import os
-import glob
-import textwrap
 from dataclasses import dataclass, field
 from enum import Enum
 from pathlib import Path
-from typing import Any
 
 import numpy as np
 from scipy.signal import butter, sosfilt
 
 from mood_machine.synth.core import SAMPLE_RATE
 
-
 # ========================================================================= #
 #  Data model
 # ========================================================================= #
+
 
 class Severity(Enum):
     PASS = "pass"
@@ -96,6 +92,7 @@ class QualityReport:
 #  Helpers
 # ========================================================================= #
 
+
 def _db(val: float) -> float:
     """Linear amplitude → dBFS."""
     return 20.0 * np.log10(val + 1e-10)
@@ -105,15 +102,16 @@ def _rms(audio: np.ndarray, start: int = 0, end: int | None = None) -> float:
     region = audio[start:end]
     if region.ndim == 2:
         region = region.mean(axis=1)
-    return float(np.sqrt(np.mean(region ** 2)))
+    return float(np.sqrt(np.mean(region**2)))
 
 
 def _peak(audio: np.ndarray) -> float:
     return float(np.max(np.abs(audio)))
 
 
-def _bandpass(audio: np.ndarray, low: float, high: float,
-              sr: int = SAMPLE_RATE, order: int = 3) -> np.ndarray:
+def _bandpass(
+    audio: np.ndarray, low: float, high: float, sr: int = SAMPLE_RATE, order: int = 3
+) -> np.ndarray:
     nyq = sr / 2.0
     low_n = max(low / nyq, 1e-5)
     high_n = min(high / nyq, 0.9999)
@@ -123,13 +121,14 @@ def _bandpass(audio: np.ndarray, low: float, high: float,
     return np.column_stack([sosfilt(sos, audio[:, ch]) for ch in range(audio.shape[1])])
 
 
-def _find_non_silent_region(mono: np.ndarray, threshold: float = 0.005,
-                            frame_size: int = 4096) -> tuple[int, int]:
+def _find_non_silent_region(
+    mono: np.ndarray, threshold: float = 0.005, frame_size: int = 4096
+) -> tuple[int, int]:
     """Return (start_sample, end_sample) of the non-silent region."""
     n_frames = len(mono) // frame_size
     first, last = len(mono), 0
     for i in range(n_frames):
-        chunk = mono[i * frame_size:(i + 1) * frame_size]
+        chunk = mono[i * frame_size : (i + 1) * frame_size]
         if np.max(np.abs(chunk)) > threshold:
             first = min(first, i * frame_size)
             last = max(last, (i + 1) * frame_size)
@@ -140,23 +139,30 @@ def _find_non_silent_region(mono: np.ndarray, threshold: float = 0.005,
 #  Individual checks
 # ========================================================================= #
 
+
 def check_master_peak(master: np.ndarray) -> CheckResult:
     """Master should be normalised to ~ -1 dBFS with no hard clipping."""
     peak = _peak(master)
     peak_db = _db(peak)
 
     if peak > 1.0:
-        return CheckResult("Master peak", Severity.FAIL,
-                           f"{peak_db:+.1f} dBFS — hard clipping detected",
-                           f"peak amplitude = {peak:.4f}")
+        return CheckResult(
+            "Master peak",
+            Severity.FAIL,
+            f"{peak_db:+.1f} dBFS — hard clipping detected",
+            f"peak amplitude = {peak:.4f}",
+        )
     if peak_db < -6:
-        return CheckResult("Master peak", Severity.WARN,
-                           f"{peak_db:+.1f} dBFS — too quiet (expected ≥ -3 dBFS)")
+        return CheckResult(
+            "Master peak", Severity.WARN, f"{peak_db:+.1f} dBFS — too quiet (expected ≥ -3 dBFS)"
+        )
     if peak_db > -0.3:
-        return CheckResult("Master peak", Severity.WARN,
-                           f"{peak_db:+.1f} dBFS — very hot, risk of inter-sample clipping")
-    return CheckResult("Master peak", Severity.PASS,
-                       f"{peak_db:+.1f} dBFS")
+        return CheckResult(
+            "Master peak",
+            Severity.WARN,
+            f"{peak_db:+.1f} dBFS — very hot, risk of inter-sample clipping",
+        )
+    return CheckResult("Master peak", Severity.PASS, f"{peak_db:+.1f} dBFS")
 
 
 def check_dynamic_range(master: np.ndarray, sr: int = SAMPLE_RATE) -> CheckResult:
@@ -173,18 +179,23 @@ def check_dynamic_range(master: np.ndarray, sr: int = SAMPLE_RATE) -> CheckResul
     crest_db = _db(peak) - _db(rms)
 
     if crest_db < 6:
-        return CheckResult("Dynamic range", Severity.WARN,
-                           f"crest = {crest_db:.1f} dB — over-compressed",
-                           "Expected 8–20 dB for trip-hop")
+        return CheckResult(
+            "Dynamic range",
+            Severity.WARN,
+            f"crest = {crest_db:.1f} dB — over-compressed",
+            "Expected 8-20 dB for trip-hop",
+        )
     if crest_db > 25:
-        return CheckResult("Dynamic range", Severity.WARN,
-                           f"crest = {crest_db:.1f} dB — very sparse, may feel empty")
-    return CheckResult("Dynamic range", Severity.PASS,
-                       f"crest = {crest_db:.1f} dB")
+        return CheckResult(
+            "Dynamic range",
+            Severity.WARN,
+            f"crest = {crest_db:.1f} dB — very sparse, may feel empty",
+        )
+    return CheckResult("Dynamic range", Severity.PASS, f"crest = {crest_db:.1f} dB")
 
 
 def check_stereo_balance(master: np.ndarray) -> CheckResult:
-    """Left–right balance should be roughly even."""
+    """Left-right balance should be roughly even."""
     if master.ndim != 2 or master.shape[1] != 2:
         return CheckResult("Stereo balance", Severity.PASS, "mono — N/A")
 
@@ -196,10 +207,10 @@ def check_stereo_balance(master: np.ndarray) -> CheckResult:
     diff_db = abs(_db(rms_l) - _db(rms_r))
     if diff_db > 3.0:
         louder = "left" if rms_l > rms_r else "right"
-        return CheckResult("Stereo balance", Severity.WARN,
-                           f"{diff_db:.1f} dB imbalance toward {louder}")
-    return CheckResult("Stereo balance", Severity.PASS,
-                       f"L/R difference = {diff_db:.1f} dB")
+        return CheckResult(
+            "Stereo balance", Severity.WARN, f"{diff_db:.1f} dB imbalance toward {louder}"
+        )
+    return CheckResult("Stereo balance", Severity.PASS, f"L/R difference = {diff_db:.1f} dB")
 
 
 def check_frequency_balance(master: np.ndarray, sr: int = SAMPLE_RATE) -> CheckResult:
@@ -225,13 +236,13 @@ def check_frequency_balance(master: np.ndarray, sr: int = SAMPLE_RATE) -> CheckR
 
     detail = f"low={low_db:+.1f}  mid={mid_db:+.1f}  high={high_db:+.1f} dBFS"
     if issues:
-        return CheckResult("Frequency balance", Severity.WARN,
-                           ", ".join(issues), detail)
+        return CheckResult("Frequency balance", Severity.WARN, ", ".join(issues), detail)
     return CheckResult("Frequency balance", Severity.PASS, detail)
 
 
-def check_silence_gaps(master: np.ndarray, sr: int = SAMPLE_RATE,
-                       max_gap_s: float = 8.0) -> CheckResult:
+def check_silence_gaps(
+    master: np.ndarray, sr: int = SAMPLE_RATE, max_gap_s: float = 8.0
+) -> CheckResult:
     """Detect unexpected silence gaps > *max_gap_s* seconds inside the track."""
     if master.ndim == 2:
         mono = np.abs(master).max(axis=1)
@@ -249,7 +260,7 @@ def check_silence_gaps(master: np.ndarray, sr: int = SAMPLE_RATE,
     # Skip first/last 2 seconds (fade in/out)
     margin = int(2.0 * sr) // frame
     for i in range(margin, n_frames - margin):
-        chunk_peak = np.max(mono[i * frame:(i + 1) * frame])
+        chunk_peak = np.max(mono[i * frame : (i + 1) * frame])
         if chunk_peak < threshold:
             silent_run += 1
             gap_s = silent_run * 0.1
@@ -260,11 +271,13 @@ def check_silence_gaps(master: np.ndarray, sr: int = SAMPLE_RATE,
             silent_run = 0
 
     if longest_gap > max_gap_s:
-        return CheckResult("Silence gaps", Severity.WARN,
-                           f"{longest_gap:.1f}s gap at {gap_position:.1f}s",
-                           f"Expected max {max_gap_s}s")
-    return CheckResult("Silence gaps", Severity.PASS,
-                       f"longest gap = {longest_gap:.1f}s")
+        return CheckResult(
+            "Silence gaps",
+            Severity.WARN,
+            f"{longest_gap:.1f}s gap at {gap_position:.1f}s",
+            f"Expected max {max_gap_s}s",
+        )
+    return CheckResult("Silence gaps", Severity.PASS, f"longest gap = {longest_gap:.1f}s")
 
 
 def check_vocal_audibility(
@@ -276,19 +289,17 @@ def check_vocal_audibility(
     """Ensure vocals are audible relative to the backing."""
     vox = stems.get("vocals")
     if vox is None or _peak(vox) < 1e-8:
-        return CheckResult("Vocal audibility", Severity.WARN,
-                           "No vocal stem present")
+        return CheckResult("Vocal audibility", Severity.WARN, "No vocal stem present")
 
     # Find where vocals are active
     start, end = _find_non_silent_region(vox)
     if end <= start:
-        return CheckResult("Vocal audibility", Severity.WARN,
-                           "Vocal stem is silent")
+        return CheckResult("Vocal audibility", Severity.WARN, "Vocal stem is silent")
 
     # Compare full mix with and without vocals
     if instrumental is not None:
         mix_region = master[start:end]
-        inst_region = instrumental[start:min(end, len(instrumental))]
+        inst_region = instrumental[start : min(end, len(instrumental))]
         if mix_region.ndim == 2:
             mix_region = mix_region.mean(axis=1)
         if inst_region.ndim == 2:
@@ -306,31 +317,41 @@ def check_vocal_audibility(
             if name == "vocals":
                 continue
             region = arr[start:end]
-            backing[:len(region)] += region[:len(backing)]
+            backing[: len(region)] += region[: len(backing)]
         vocal_rms = _rms(vox[start:end])
         backing_rms = _rms(backing)
 
     if backing_rms < 1e-10:
-        return CheckResult("Vocal audibility", Severity.PASS,
-                           "Vocals present, no backing to compare")
+        return CheckResult(
+            "Vocal audibility", Severity.PASS, "Vocals present, no backing to compare"
+        )
 
     ratio_db = _db(vocal_rms) - _db(backing_rms)
     vox_dur = (end - start) / sr
 
-    detail = (f"vocal RMS={_db(vocal_rms):+.1f} dBFS, "
-              f"backing RMS={_db(backing_rms):+.1f} dBFS, "
-              f"active {vox_dur:.1f}s")
+    detail = (
+        f"vocal RMS={_db(vocal_rms):+.1f} dBFS, "
+        f"backing RMS={_db(backing_rms):+.1f} dBFS, "
+        f"active {vox_dur:.1f}s"
+    )
 
     if ratio_db < -12:
-        return CheckResult("Vocal audibility", Severity.FAIL,
-                           f"vocals buried at {ratio_db:+.1f} dB vs backing",
-                           detail)
+        return CheckResult(
+            "Vocal audibility",
+            Severity.FAIL,
+            f"vocals buried at {ratio_db:+.1f} dB vs backing",
+            detail,
+        )
     if ratio_db < -6:
-        return CheckResult("Vocal audibility", Severity.WARN,
-                           f"vocals quiet at {ratio_db:+.1f} dB vs backing",
-                           detail)
-    return CheckResult("Vocal audibility", Severity.PASS,
-                       f"vocals at {ratio_db:+.1f} dB vs backing", detail)
+        return CheckResult(
+            "Vocal audibility",
+            Severity.WARN,
+            f"vocals quiet at {ratio_db:+.1f} dB vs backing",
+            detail,
+        )
+    return CheckResult(
+        "Vocal audibility", Severity.PASS, f"vocals at {ratio_db:+.1f} dB vs backing", detail
+    )
 
 
 def check_stem_presence(
@@ -355,11 +376,10 @@ def check_stem_presence(
             sev = Severity.WARN  # might be intentional instrumental
         else:
             sev = Severity.FAIL
-        return CheckResult("Stem presence", sev,
-                           f"silent: {', '.join(silent)}",
-                           f"present: {', '.join(present)}")
-    return CheckResult("Stem presence", Severity.PASS,
-                       f"all {len(present)} stems active")
+        return CheckResult(
+            "Stem presence", sev, f"silent: {', '.join(silent)}", f"present: {', '.join(present)}"
+        )
+    return CheckResult("Stem presence", Severity.PASS, f"all {len(present)} stems active")
 
 
 def check_duration(
@@ -372,15 +392,14 @@ def check_duration(
     actual_s = length / sr
 
     if actual_s < 30:
-        return CheckResult("Duration", Severity.FAIL,
-                           f"{actual_s:.0f}s — suspiciously short")
+        return CheckResult("Duration", Severity.FAIL, f"{actual_s:.0f}s — suspiciously short")
     if expected_seconds is not None:
         diff = abs(actual_s - expected_seconds)
         if diff > 10:
-            return CheckResult("Duration", Severity.WARN,
-                               f"{actual_s:.0f}s (expected ~{expected_seconds:.0f}s)")
-    return CheckResult("Duration", Severity.PASS,
-                       f"{actual_s:.0f}s ({actual_s/60:.1f} min)")
+            return CheckResult(
+                "Duration", Severity.WARN, f"{actual_s:.0f}s (expected ~{expected_seconds:.0f}s)"
+            )
+    return CheckResult("Duration", Severity.PASS, f"{actual_s:.0f}s ({actual_s / 60:.1f} min)")
 
 
 def check_clipping_events(master: np.ndarray, sr: int = SAMPLE_RATE) -> CheckResult:
@@ -402,17 +421,20 @@ def check_clipping_events(master: np.ndarray, sr: int = SAMPLE_RATE) -> CheckRes
     dur_ms = total_clipped / sr * 1000
 
     if dur_ms > 10:
-        return CheckResult("Clipping events", Severity.FAIL,
-                           f"{n_events} events, {dur_ms:.1f}ms total")
+        return CheckResult(
+            "Clipping events", Severity.FAIL, f"{n_events} events, {dur_ms:.1f}ms total"
+        )
     if n_events > 0:
-        return CheckResult("Clipping events", Severity.WARN,
-                           f"{n_events} events, {dur_ms:.1f}ms total (minor)")
+        return CheckResult(
+            "Clipping events", Severity.WARN, f"{n_events} events, {dur_ms:.1f}ms total (minor)"
+        )
     return CheckResult("Clipping events", Severity.PASS, "none detected")
 
 
 # ========================================================================= #
 #  Main runner
 # ========================================================================= #
+
 
 def run_quality_check(
     master: np.ndarray,
@@ -464,6 +486,7 @@ def run_quality_check(
 # ========================================================================= #
 #  Standalone CLI — analyse exported files
 # ========================================================================= #
+
 
 def _load_wav(path: str | Path) -> np.ndarray:
     """Load a WAV file as float64 numpy."""
@@ -523,10 +546,8 @@ def main() -> None:
         description="Mood Machine — post-hoc quality check for generated tracks"
     )
     parser.add_argument("master", help="Path to the master WAV file")
-    parser.add_argument("--stems", default=None,
-                        help="Path to the stems directory (stem_*.wav)")
-    parser.add_argument("--instrumental", default=None,
-                        help="Path to the instrumental WAV file")
+    parser.add_argument("--stems", default=None, help="Path to the stems directory (stem_*.wav)")
+    parser.add_argument("--instrumental", default=None, help="Path to the instrumental WAV file")
     args = parser.parse_args()
 
     # Auto-detect stems/instrumental from naming convention

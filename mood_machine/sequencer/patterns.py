@@ -2,38 +2,47 @@
 Drum patterns, bass lines and chord progressions for various moods.
 
 All patterns use a **16-step** grid per bar (i.e. 16th-note resolution).
-Velocities are 0.0 – 1.0.
+Velocities are 0.0 - 1.0.
 """
 
 from __future__ import annotations
-
-from mood_machine.synth.core import note_to_midi
 
 # ========================================================================= #
 #  Chord types
 # ========================================================================= #
 
 CHORD_INTERVALS: dict[str, list[int]] = {
-    "major":  [0, 4, 7],
-    "minor":  [0, 3, 7],
+    "major": [0, 4, 7],
+    "minor": [0, 3, 7],
     "major7": [0, 4, 7, 11],
     "minor7": [0, 3, 7, 10],
-    "dom7":   [0, 4, 7, 10],
-    "dim":    [0, 3, 6],
-    "aug":    [0, 4, 8],
-    "sus2":   [0, 2, 7],
-    "sus4":   [0, 5, 7],
-    "add9":   [0, 4, 7, 14],
-    "min9":   [0, 3, 7, 10, 14],
+    "dom7": [0, 4, 7, 10],
+    "dim": [0, 3, 6],
+    "aug": [0, 4, 8],
+    "sus2": [0, 2, 7],
+    "sus4": [0, 5, 7],
+    "add9": [0, 4, 7, 14],
+    "min9": [0, 3, 7, 10, 14],
 }
 
 # Root note → MIDI number at octave 3 (for pads)
 _ROOT_MIDI: dict[str, int] = {
-    "C": 48, "C#": 49, "Db": 49,
-    "D": 50, "D#": 51, "Eb": 51,
-    "E": 52, "F": 53, "F#": 54, "Gb": 54,
-    "G": 55, "G#": 56, "Ab": 56,
-    "A": 57, "A#": 58, "Bb": 58,
+    "C": 48,
+    "C#": 49,
+    "Db": 49,
+    "D": 50,
+    "D#": 51,
+    "Eb": 51,
+    "E": 52,
+    "F": 53,
+    "F#": 54,
+    "Gb": 54,
+    "G": 55,
+    "G#": 56,
+    "Ab": 56,
+    "A": 57,
+    "A#": 58,
+    "Bb": 58,
     "B": 59,
 }
 
@@ -65,34 +74,34 @@ DRUM_PATTERNS: dict[str, dict[str, list[float]]] = {}
 # -- SPARSE (intro / minimal sections) ----------------------------------- #
 DRUM_PATTERNS["sparse"] = {
     #                  1 . . .  2 . . .  3 . . .  4 . . .
-    "kick":   _v([     2,0,0,0, 0,0,0,0, 0,0,1,0, 0,0,0,0]),
-    "snare":  _v([     0,0,0,0, 2,0,0,0, 0,0,0,0, 2,0,0,0]),
-    "hihat":  _v([     1,0,0,0, 1,0,0,0, 1,0,0,0, 1,0,0,0]),
-    "clap":   _v([     0,0,0,0, 0,0,0,0, 0,0,0,0, 0,0,0,0]),
+    "kick": _v([2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0]),
+    "snare": _v([0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0]),
+    "hihat": _v([1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0]),
+    "clap": _v([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]),
 }
 
 # -- STANDARD (main verse) ----------------------------------------------- #
 DRUM_PATTERNS["standard"] = {
-    "kick":   _v([     2,0,0,0, 0,0,0,0, 2,0,0,0, 0,0,1,0]),
-    "snare":  _v([     0,0,0,0, 2,0,0,1, 0,0,0,0, 2,0,0,0]),
-    "hihat":  _v([     1,0,1,0, 1,0,1,0, 1,0,1,0, 1,0,1,0]),
-    "clap":   _v([     0,0,0,0, 0,0,0,0, 0,0,0,0, 0,0,0,0]),
+    "kick": _v([2, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 1, 0]),
+    "snare": _v([0, 0, 0, 0, 2, 0, 0, 1, 0, 0, 0, 0, 2, 0, 0, 0]),
+    "hihat": _v([1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0]),
+    "clap": _v([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]),
 }
 
 # -- FULL (busy sections) ------------------------------------------------ #
 DRUM_PATTERNS["full"] = {
-    "kick":   _v([     2,0,0,1, 0,0,0,0, 2,0,0,0, 0,0,1,0]),
-    "snare":  _v([     0,0,0,0, 2,0,0,1, 0,0,0,0, 2,0,0,1]),
-    "hihat":  _v([     1,0,1,1, 1,0,1,1, 1,0,1,1, 1,0,1,1]),
-    "clap":   _v([     0,0,0,0, 1,0,0,0, 0,0,0,0, 1,0,0,0]),
+    "kick": _v([2, 0, 0, 1, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 1, 0]),
+    "snare": _v([0, 0, 0, 0, 2, 0, 0, 1, 0, 0, 0, 0, 2, 0, 0, 1]),
+    "hihat": _v([1, 0, 1, 1, 1, 0, 1, 1, 1, 0, 1, 1, 1, 0, 1, 1]),
+    "clap": _v([0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0]),
 }
 
 # -- VARIATION (bridge / breakdown) --------------------------------------- #
 DRUM_PATTERNS["variation"] = {
-    "kick":   _v([     2,0,0,0, 0,0,1,0, 0,0,0,0, 2,0,0,0]),
-    "snare":  _v([     0,0,0,0, 0,0,0,0, 2,0,0,0, 0,0,0,0]),
-    "hihat":  _v([     1,0,0,1, 0,0,1,0, 1,0,0,1, 0,0,1,0]),
-    "clap":   _v([     0,0,0,0, 0,0,0,0, 0,0,0,0, 2,0,0,0]),
+    "kick": _v([2, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 2, 0, 0, 0]),
+    "snare": _v([0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0]),
+    "hihat": _v([1, 0, 0, 1, 0, 0, 1, 0, 1, 0, 0, 1, 0, 0, 1, 0]),
+    "clap": _v([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0]),
 }
 
 
@@ -113,28 +122,28 @@ def get_bass_pattern(root_midi: int, style: str = "standard") -> list[dict]:
     """
     if style == "sparse":
         return [
-            {"step": 0,  "midi": root_midi, "duration_steps": 6, "velocity": 0.85},
+            {"step": 0, "midi": root_midi, "duration_steps": 6, "velocity": 0.85},
             {"step": 10, "midi": root_midi, "duration_steps": 4, "velocity": 0.70},
         ]
     elif style == "full":
         fifth = root_midi + 7
         return [
-            {"step": 0,  "midi": root_midi, "duration_steps": 4, "velocity": 0.90},
-            {"step": 4,  "midi": root_midi, "duration_steps": 2, "velocity": 0.65},
-            {"step": 8,  "midi": fifth,     "duration_steps": 4, "velocity": 0.80},
+            {"step": 0, "midi": root_midi, "duration_steps": 4, "velocity": 0.90},
+            {"step": 4, "midi": root_midi, "duration_steps": 2, "velocity": 0.65},
+            {"step": 8, "midi": fifth, "duration_steps": 4, "velocity": 0.80},
             {"step": 12, "midi": root_midi, "duration_steps": 3, "velocity": 0.75},
         ]
     elif style == "variation":
         oct_up = root_midi + 12
         return [
-            {"step": 0,  "midi": root_midi, "duration_steps": 8, "velocity": 0.85},
-            {"step": 10, "midi": oct_up,     "duration_steps": 2, "velocity": 0.60},
+            {"step": 0, "midi": root_midi, "duration_steps": 8, "velocity": 0.85},
+            {"step": 10, "midi": oct_up, "duration_steps": 2, "velocity": 0.60},
             {"step": 14, "midi": root_midi, "duration_steps": 2, "velocity": 0.70},
         ]
     else:  # standard
         return [
-            {"step": 0,  "midi": root_midi, "duration_steps": 6, "velocity": 0.85},
-            {"step": 8,  "midi": root_midi, "duration_steps": 4, "velocity": 0.75},
+            {"step": 0, "midi": root_midi, "duration_steps": 6, "velocity": 0.85},
+            {"step": 8, "midi": root_midi, "duration_steps": 4, "velocity": 0.75},
             {"step": 14, "midi": root_midi, "duration_steps": 2, "velocity": 0.60},
         ]
 

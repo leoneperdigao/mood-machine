@@ -7,9 +7,8 @@ These add the dusty, lo-fi patina that defines the trip-hop aesthetic.
 from __future__ import annotations
 
 import numpy as np
-from scipy.signal import butter, sosfilt
 
-from .core import SAMPLE_RATE, lowpass, highpass, noise_gaussian, normalize
+from .core import SAMPLE_RATE, highpass, lowpass, noise_gaussian, normalize
 
 
 class TextureGenerator:

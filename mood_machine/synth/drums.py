@@ -9,7 +9,7 @@ from __future__ import annotations
 import numpy as np
 from scipy.signal import butter, sosfilt
 
-from .core import SAMPLE_RATE, normalize, exp_decay, noise_gaussian, lowpass, highpass
+from .core import SAMPLE_RATE, highpass, lowpass, noise_gaussian, normalize
 
 
 class DrumSynthesizer:
@@ -23,8 +23,7 @@ class DrumSynthesizer:
     # Kick
     # --------------------------------------------------------------------- #
 
-    def kick(self, duration: float = 0.45, pitch: float = 52.0,
-             punch: float = 0.8) -> np.ndarray:
+    def kick(self, duration: float = 0.45, pitch: float = 52.0, punch: float = 0.8) -> np.ndarray:
         """Sub-heavy kick with pitch sweep and transient click.
 
         *pitch*: fundamental in Hz (40-80 typical).
@@ -65,8 +64,9 @@ class DrumSynthesizer:
     # Snare
     # --------------------------------------------------------------------- #
 
-    def snare(self, duration: float = 0.28, tone_freq: float = 200.0,
-              noise_amount: float = 0.7) -> np.ndarray:
+    def snare(
+        self, duration: float = 0.28, tone_freq: float = 200.0, noise_amount: float = 0.7
+    ) -> np.ndarray:
         """Snare with tonal body + noise burst.
 
         *noise_amount*: balance between tone (0) and noise (1).
@@ -83,8 +83,9 @@ class DrumSynthesizer:
         nz = noise_gaussian(duration, self.sr)[:n]
         if self.tone == "dark":
             # Band-pass the noise around 2-5 kHz
-            sos = butter(3, [1500 / (self.sr / 2), 6000 / (self.sr / 2)],
-                         btype="band", output="sos")
+            sos = butter(
+                3, [1500 / (self.sr / 2), 6000 / (self.sr / 2)], btype="band", output="sos"
+            )
             nz = sosfilt(sos, nz)
         elif self.tone == "crisp":
             nz = highpass(nz, 3000, self.sr, order=3)
@@ -156,7 +157,7 @@ class DrumSynthesizer:
         t = np.arange(n) / self.sr
 
         clap = np.zeros(n)
-        # 3–4 micro-bursts with tiny offsets (flam)
+        # 3-4 micro-bursts with tiny offsets (flam)
         for offset_ms in [0, 8, 14, 22]:
             start = int(offset_ms * self.sr / 1000)
             burst_len = int(0.012 * self.sr)
@@ -164,12 +165,11 @@ class DrumSynthesizer:
                 break
             burst = noise_gaussian(burst_len / self.sr, self.sr)
             burst *= np.exp(-np.arange(burst_len) / self.sr * 100)
-            clap[start: start + burst_len] += burst * 0.6
+            clap[start : start + burst_len] += burst * 0.6
 
         # Tail
         tail = noise_gaussian(duration, self.sr)[:n]
-        sos = butter(3, [800 / (self.sr / 2), 5000 / (self.sr / 2)],
-                     btype="band", output="sos")
+        sos = butter(3, [800 / (self.sr / 2), 5000 / (self.sr / 2)], btype="band", output="sos")
         tail = sosfilt(sos, tail) * np.exp(-t * 18) * 0.5
         clap += tail
 

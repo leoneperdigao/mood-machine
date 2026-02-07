@@ -8,13 +8,13 @@ import numpy as np
 
 from .core import (
     SAMPLE_RATE,
+    adsr,
+    lowpass,
     midi_to_freq,
+    normalize,
+    saw,
     sine,
     triangle,
-    saw,
-    normalize,
-    lowpass,
-    adsr,
 )
 
 
@@ -67,7 +67,9 @@ class BassSynthesizer:
             osc = lowpass(osc, 600, self.sr, order=3)
 
         # Envelope: quick attack, medium sustain, smooth release
-        env = adsr(n, attack=0.008, decay=0.06, sustain=0.8, release=min(0.08, duration * 0.3), sr=self.sr)
+        env = adsr(
+            n, attack=0.008, decay=0.06, sustain=0.8, release=min(0.08, duration * 0.3), sr=self.sr
+        )
         osc = osc[:n] * env * velocity
 
         return normalize(osc, peak=0.95)

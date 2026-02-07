@@ -8,9 +8,9 @@ used for higher-quality processing; otherwise pure-scipy fallbacks are provided.
 from __future__ import annotations
 
 import numpy as np
-from scipy.signal import butter, sosfilt, fftconvolve
+from scipy.signal import butter, fftconvolve, sosfilt
 
-from mood_machine.synth.core import SAMPLE_RATE, normalize
+from mood_machine.synth.core import SAMPLE_RATE
 
 # ---------------------------------------------------------------------------
 # Try to import pedalboard for premium effects
@@ -43,14 +43,16 @@ def reverb(
 
 
 def _pb_reverb(audio, wet, room_size, damping, sr):
-    board = _pb.Pedalboard([
-        _pb.Reverb(
-            room_size=room_size,
-            damping=damping,
-            wet_level=wet,
-            dry_level=1.0 - wet,
-        )
-    ])
+    board = _pb.Pedalboard(
+        [
+            _pb.Reverb(
+                room_size=room_size,
+                damping=damping,
+                wet_level=wet,
+                dry_level=1.0 - wet,
+            )
+        ]
+    )
     # pedalboard needs float32, shape (channels, samples)
     if audio.ndim == 1:
         buf = audio.astype(np.float32)[np.newaxis, :]
@@ -125,7 +127,7 @@ def delay(
 def _delay_mono(audio, delay_samples, feedback, wet):
     out = np.copy(audio)
     for tap in range(1, 8):
-        gain = (feedback ** tap) * wet
+        gain = (feedback**tap) * wet
         if gain < 0.01:
             break
         offset = delay_samples * tap
@@ -202,8 +204,10 @@ def high_shelf(
     nyq = sr / 2.0
     freq = min(freq, nyq - 1)
     sos = butter(2, freq / nyq, btype="high", output="sos")
-    high = sosfilt(sos, audio) if audio.ndim == 1 else np.column_stack(
-        [sosfilt(sos, audio[:, ch]) for ch in range(audio.shape[1])]
+    high = (
+        sosfilt(sos, audio)
+        if audio.ndim == 1
+        else np.column_stack([sosfilt(sos, audio[:, ch]) for ch in range(audio.shape[1])])
     )
     g = 10 ** (gain_db / 20) - 1.0
     return audio + high * g

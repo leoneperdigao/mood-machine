@@ -10,11 +10,11 @@ import numpy as np
 
 from .core import (
     SAMPLE_RATE,
-    midi_to_freq,
-    normalize,
-    lowpass,
     adsr,
+    lowpass,
+    midi_to_freq,
     noise_gaussian,
+    normalize,
 )
 
 
@@ -58,9 +58,7 @@ class PadSynthesizer:
         for note in midi_notes:
             base_freq = midi_to_freq(note)
             # Multiple detuned voices per note
-            detune_spread = np.linspace(
-                -self.detune_cents, self.detune_cents, self.voices
-            )
+            detune_spread = np.linspace(-self.detune_cents, self.detune_cents, self.voices)
             for cents in detune_spread:
                 freq = base_freq * (2.0 ** (cents / 1200.0))
                 t = np.arange(n) / self.sr
@@ -118,7 +116,7 @@ class PadSynthesizer:
 
         *progression*: list of dicts with keys:
             ``midi_notes``: list[int]
-            ``bars``: int – how many bars the chord sustains.
+            ``bars``: int - how many bars the chord sustains.
         """
         spb = 4 * 60.0 / bpm  # seconds per bar
         total_samples = 0

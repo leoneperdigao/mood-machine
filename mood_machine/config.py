@@ -6,19 +6,17 @@ Loads YAML presets, provides sensible defaults, and merges CLI overrides.
 
 from __future__ import annotations
 
-import os
 import copy
 from pathlib import Path
 from typing import Any
 
 import yaml
 
-
 _PROJECT_ROOT = Path(__file__).resolve().parent.parent
 _CONFIG_DIR = _PROJECT_ROOT / "config" / "moods"
 
 # ---------------------------------------------------------------------------
-# Defaults – used when a mood YAML omits a value
+# Defaults - used when a mood YAML omits a value
 # ---------------------------------------------------------------------------
 
 DEFAULTS: dict[str, Any] = {
@@ -210,9 +208,7 @@ def build_config(
     # Derive track length if not explicitly set
     if "track_length_seconds" not in merged:
         arr = merged.get("arrangement", {})
-        total_bars = sum(
-            arr.get(k, 0) for k in arr if k.endswith("_bars")
-        )
+        total_bars = sum(arr.get(k, 0) for k in arr if k.endswith("_bars"))
         if total_bars == 0:
             total_bars = 60  # fallback
         spb = 4 * 60.0 / merged["bpm"]

@@ -7,26 +7,24 @@ a complete arrangement with proper section structure.
 
 from __future__ import annotations
 
-import numpy as np
 from typing import Any
 
+import numpy as np
+
+from mood_machine.sequencer.patterns import (
+    get_bass_pattern,
+    get_chord_progression,
+    get_drum_patterns,
+)
+from mood_machine.synth.bass import BassSynthesizer
 from mood_machine.synth.core import (
     SAMPLE_RATE,
-    db_to_gain,
-    normalize,
     pad_to_length,
     place_audio,
 )
 from mood_machine.synth.drums import DrumSynthesizer
-from mood_machine.synth.bass import BassSynthesizer
 from mood_machine.synth.pads import PadSynthesizer
 from mood_machine.synth.textures import TextureGenerator
-from mood_machine.sequencer.patterns import (
-    get_drum_patterns,
-    get_bass_pattern,
-    get_chord_progression,
-    chord_midi_notes,
-)
 
 # ========================================================================= #
 #  Section definitions
@@ -117,18 +115,28 @@ class Arranger:
         self.spb = 4 * 60.0 / bpm  # seconds per bar
 
         # Instantiate synthesisers using config
-        synth_cfg = config.get("synth", {}) if hasattr(config, 'get') else {}
+        synth_cfg = config.get("synth", {}) if hasattr(config, "get") else {}
         if isinstance(synth_cfg, dict):
             pass  # it's already a dict
         else:
             synth_cfg = synth_cfg if synth_cfg else {}
 
-        self.drums = DrumSynthesizer(sr=sr, tone=synth_cfg.get("drum_tone", "dark") if isinstance(synth_cfg, dict) else "dark")
-        self.bass = BassSynthesizer(sr=sr, character=synth_cfg.get("bass_character", "warm") if isinstance(synth_cfg, dict) else "warm")
+        self.drums = DrumSynthesizer(
+            sr=sr,
+            tone=synth_cfg.get("drum_tone", "dark") if isinstance(synth_cfg, dict) else "dark",
+        )
+        self.bass = BassSynthesizer(
+            sr=sr,
+            character=synth_cfg.get("bass_character", "warm")
+            if isinstance(synth_cfg, dict)
+            else "warm",
+        )
         self.pads = PadSynthesizer(
             sr=sr,
             detune_cents=synth_cfg.get("pad_detune_cents", 7) if isinstance(synth_cfg, dict) else 7,
-            filter_cutoff=synth_cfg.get("pad_filter_cutoff", 1500) if isinstance(synth_cfg, dict) else 1500,
+            filter_cutoff=synth_cfg.get("pad_filter_cutoff", 1500)
+            if isinstance(synth_cfg, dict)
+            else 1500,
             attack=synth_cfg.get("pad_attack", 1.0) if isinstance(synth_cfg, dict) else 1.0,
             release=synth_cfg.get("pad_release", 2.0) if isinstance(synth_cfg, dict) else 2.0,
         )
@@ -194,7 +202,7 @@ class Arranger:
         full_pads = pad_to_length(full_pads, total_samples)
 
         # -- Pre-render textures for the full track ------------------------
-        tex_cfg = self.config.get("textures", {}) if hasattr(self.config, 'get') else {}
+        tex_cfg = self.config.get("textures", {}) if hasattr(self.config, "get") else {}
         if not isinstance(tex_cfg, dict):
             tex_cfg = {}
         full_textures = self.textures.full_texture(
@@ -230,9 +238,7 @@ class Arranger:
 
             # -- Bass ------------------------------------------------------
             if sec_def["bass"] is not None:
-                bass_audio = self._render_bass(
-                    progression_config, section_bars, sec_def["bass"]
-                )
+                bass_audio = self._render_bass(progression_config, section_bars, sec_def["bass"])
                 place_audio(stems["bass"], bass_audio, sample_offset)
 
             # -- Pads (copy slice from pre-rendered) -----------------------
@@ -277,12 +283,12 @@ class Arranger:
             return list(DEFAULT_ARRANGEMENT)
 
         return [
-            ("intro",      arr_cfg.get("intro_bars", 8)),
-            ("verse",      arr_cfg.get("verse1_bars", 16)),
-            ("break",      arr_cfg.get("break_bars", 4)),
+            ("intro", arr_cfg.get("intro_bars", 8)),
+            ("verse", arr_cfg.get("verse1_bars", 16)),
+            ("break", arr_cfg.get("break_bars", 4)),
             ("verse_full", arr_cfg.get("verse2_bars", 16)),
-            ("bridge",     arr_cfg.get("bridge_bars", 8)),
-            ("outro",      arr_cfg.get("outro_bars", 8)),
+            ("bridge", arr_cfg.get("bridge_bars", 8)),
+            ("outro", arr_cfg.get("outro_bars", 8)),
         ]
 
     def _render_drums(
@@ -383,10 +389,21 @@ class Arranger:
 
 # Bass root notes at octave 2 for deep sub-bass
 _ROOT_MIDI_BASS: dict[str, int] = {
-    "C": 36, "C#": 37, "Db": 37,
-    "D": 38, "D#": 39, "Eb": 39,
-    "E": 40, "F": 41, "F#": 42, "Gb": 42,
-    "G": 43, "G#": 44, "Ab": 44,
-    "A": 45, "A#": 46, "Bb": 46,
+    "C": 36,
+    "C#": 37,
+    "Db": 37,
+    "D": 38,
+    "D#": 39,
+    "Eb": 39,
+    "E": 40,
+    "F": 41,
+    "F#": 42,
+    "Gb": 42,
+    "G": 43,
+    "G#": 44,
+    "Ab": 44,
+    "A": 45,
+    "A#": 46,
+    "Bb": 46,
     "B": 47,
 }

@@ -23,7 +23,6 @@ Examples
 from __future__ import annotations
 
 import argparse
-import sys
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -35,39 +34,49 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     )
 
     p.add_argument(
-        "--mood", "-m",
+        "--mood",
+        "-m",
         default="melancholic",
         choices=["melancholic", "paranoid", "ethereal"],
         help="Mood preset (default: melancholic)",
     )
     p.add_argument(
-        "--bpm", "-b",
-        type=int, default=None,
+        "--bpm",
+        "-b",
+        type=int,
+        default=None,
         help="Tempo in BPM (default: from mood preset, typically 70-90)",
     )
     p.add_argument(
-        "--length", "-l",
-        type=int, default=None,
+        "--length",
+        "-l",
+        type=int,
+        default=None,
         help="Target track length in seconds (default: calculated from arrangement)",
     )
     p.add_argument(
-        "--seed", "-s",
-        type=int, default=None,
+        "--seed",
+        "-s",
+        type=int,
+        default=None,
         help="Random seed for reproducible output",
     )
     p.add_argument(
-        "--vocal-engine", "-v",
+        "--vocal-engine",
+        "-v",
         default="gtts",
         choices=["gtts", "pyttsx3", "silent"],
         help="TTS engine for vocals (default: gtts)",
     )
     p.add_argument(
-        "--text", "-t",
+        "--text",
+        "-t",
         default=None,
         help="Custom text for vocals (overrides generated lyrics)",
     )
     p.add_argument(
-        "--output", "-o",
+        "--output",
+        "-o",
         default=None,
         help="Output directory (default: ./output)",
     )

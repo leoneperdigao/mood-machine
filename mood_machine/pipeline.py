@@ -6,7 +6,6 @@ Main pipeline — orchestrates the entire music generation flow.
 
 from __future__ import annotations
 
-import os
 import random
 import time
 from datetime import datetime
@@ -16,12 +15,11 @@ import numpy as np
 
 from mood_machine.config import MoodConfig
 from mood_machine.lyrics.generator import LyricGenerator
-from mood_machine.vocals.engine import get_vocal_engine, VocalEngine
-from mood_machine.sequencer.arranger import Arranger
 from mood_machine.mixing.mixer import Mixer
-from mood_machine.mixing import effects
 from mood_machine.quality import run_quality_check
+from mood_machine.sequencer.arranger import Arranger
 from mood_machine.synth.core import SAMPLE_RATE
+from mood_machine.vocals.engine import get_vocal_engine
 
 
 class MoodMachinePipeline:
@@ -63,9 +61,9 @@ class MoodMachinePipeline:
         t0 = time.time()
         result: dict = {"config": self.config.raw}
 
-        print(f"\n{'='*60}")
+        print(f"\n{'=' * 60}")
         print(f"  MOOD MACHINE  ·  mood={self.config.mood}  bpm={self.config.bpm}")
-        print(f"{'='*60}\n")
+        print(f"{'=' * 60}\n")
 
         # ── 1. Generate lyrics ───────────────────────────────────────
         print("[1/5] Generating lyrics …")
@@ -127,7 +125,7 @@ class MoodMachinePipeline:
         )
         total_samples = max(len(s) for s in stems.values())
         duration_s = total_samples / self.sr
-        print(f"      Total duration: {duration_s:.1f}s ({duration_s/60:.1f} min)")
+        print(f"      Total duration: {duration_s:.1f}s ({duration_s / 60:.1f} min)")
         result["duration_seconds"] = duration_s
 
         # ── 4. Mix ───────────────────────────────────────────────────
@@ -146,7 +144,7 @@ class MoodMachinePipeline:
             sr=self.sr,
         )
         master_stereo = mixer.mix()
-        print(f"      Peak level: {20*np.log10(np.max(np.abs(master_stereo))+1e-10):.1f} dBFS")
+        print(f"      Peak level: {20 * np.log10(np.max(np.abs(master_stereo)) + 1e-10):.1f} dBFS")
 
         # ── 4b. Instrumental (needed for quality check) ──────────────
         instrumental_stems = {k: v for k, v in stems.items() if k != "vocals"}
@@ -222,9 +220,9 @@ class MoodMachinePipeline:
         result["lyrics_path"] = str(lyrics_path)
 
         elapsed = time.time() - t0
-        print(f"\n{'='*60}")
-        print(f"  ✓ Done in {elapsed:.1f}s — \"{title}\"")
+        print(f"\n{'=' * 60}")
+        print(f'  ✓ Done in {elapsed:.1f}s — "{title}"')
         print(f"  ♫ {wav_path}")
-        print(f"{'='*60}\n")
+        print(f"{'=' * 60}\n")
 
         return result

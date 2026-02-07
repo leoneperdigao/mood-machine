@@ -1,3 +1,3 @@
-from .engine import get_vocal_engine, GttsTTS, Pyttsx3TTS, SilentEngine
+from .engine import GttsTTS, Pyttsx3TTS, SilentEngine, get_vocal_engine
 
-__all__ = ["get_vocal_engine", "GttsTTS", "Pyttsx3TTS", "SilentEngine"]
+__all__ = ["GttsTTS", "Pyttsx3TTS", "SilentEngine", "get_vocal_engine"]

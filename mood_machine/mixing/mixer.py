@@ -6,31 +6,29 @@ Applies per-stem levels, panning, effects, and master processing.
 
 from __future__ import annotations
 
-import os
-import numpy as np
 from pathlib import Path
 
+import numpy as np
+
+from mood_machine.mixing import effects
 from mood_machine.synth.core import (
     SAMPLE_RATE,
     db_to_gain,
-    normalize,
+    numpy_to_pydub,
     pan_stereo,
     stereo_mix,
-    numpy_to_pydub,
 )
-from mood_machine.mixing import effects
-
 
 # Default stereo panning for each stem (-1 = hard left, 0 = centre, 1 = hard right)
 DEFAULT_PAN: dict[str, float] = {
-    "kick":     0.0,
-    "snare":    0.0,
-    "hihat":    0.25,
-    "clap":     -0.15,
-    "bass":     0.0,
-    "pads":     0.0,   # will be stereo-widened separately
-    "textures": 0.0,   # will be stereo-widened separately
-    "vocals":   0.0,
+    "kick": 0.0,
+    "snare": 0.0,
+    "hihat": 0.25,
+    "clap": -0.15,
+    "bass": 0.0,
+    "pads": 0.0,  # will be stereo-widened separately
+    "textures": 0.0,  # will be stereo-widened separately
+    "vocals": 0.0,
 }
 
 
@@ -119,15 +117,21 @@ class Mixer:
             # Reverb
             if self.vocal_reverb_wet > 0:
                 audio = effects.reverb(
-                    audio, wet=self.vocal_reverb_wet,
-                    room_size=0.7, damping=0.5, sr=self.sr,
+                    audio,
+                    wet=self.vocal_reverb_wet,
+                    room_size=0.7,
+                    damping=0.5,
+                    sr=self.sr,
                 )
             # Delay (synced to BPM)
             if self.vocal_delay_wet > 0:
                 delay_time = (60.0 / self.bpm) * (self.vocal_delay_beats / 2)
                 audio = effects.delay(
-                    audio, delay_time=delay_time,
-                    feedback=0.3, wet=self.vocal_delay_wet, sr=self.sr,
+                    audio,
+                    delay_time=delay_time,
+                    feedback=0.3,
+                    wet=self.vocal_delay_wet,
+                    sr=self.sr,
                 )
             # Gentle compression with makeup gain
             audio = effects.compress(audio, threshold_db=-15, ratio=3, makeup_db=8)
@@ -164,6 +168,7 @@ class Mixer:
 
         # Low-end tightening: slight high-pass at 30 Hz
         from mood_machine.synth.core import highpass
+
         for ch in range(2):
             stereo[:, ch] = highpass(stereo[:, ch], 30, self.sr, order=2)
 
@@ -193,8 +198,7 @@ class Mixer:
         seg.export(str(path), format="wav")
         return path
 
-    def export_mp3(self, stereo: np.ndarray, path: str | Path,
-                   bitrate: str = "192k") -> Path:
+    def export_mp3(self, stereo: np.ndarray, path: str | Path, bitrate: str = "192k") -> Path:
         """Export stereo master to MP3 (requires ffmpeg)."""
         path = Path(path)
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -202,8 +206,7 @@ class Mixer:
         seg.export(str(path), format="mp3", bitrate=bitrate)
         return path
 
-    def export_stems(self, stems: dict[str, np.ndarray],
-                     directory: str | Path) -> list[Path]:
+    def export_stems(self, stems: dict[str, np.ndarray], directory: str | Path) -> list[Path]:
         """Export individual stems as WAV files."""
         directory = Path(directory)
         directory.mkdir(parents=True, exist_ok=True)

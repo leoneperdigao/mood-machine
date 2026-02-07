@@ -5,14 +5,13 @@ Each engine converts text → numpy audio array.  The modular design lets you
 swap engines without touching the rest of the pipeline.
 
 Supported back-ends:
-  * **gtts**     – Google TTS (free, needs internet, natural-sounding)
-  * **pyttsx3**  – Offline system TTS (robotic — fits the Headache aesthetic)
-  * **silent**   – No vocals, returns silence (for instrumental-only tracks)
+  * **gtts**     - Google TTS (free, needs internet, natural-sounding)
+  * **pyttsx3**  - Offline system TTS (robotic — fits the Headache aesthetic)
+  * **silent**   - No vocals, returns silence (for instrumental-only tracks)
 """
 
 from __future__ import annotations
 
-import io
 import os
 import tempfile
 from abc import ABC, abstractmethod
@@ -20,7 +19,6 @@ from abc import ABC, abstractmethod
 import numpy as np
 
 from mood_machine.synth.core import SAMPLE_RATE
-
 
 # ========================================================================= #
 #  Base class
@@ -124,6 +122,7 @@ def get_vocal_engine(name: str = "gtts", **kwargs) -> VocalEngine:
     if name == "gtts":
         try:
             from gtts import gTTS  # noqa: F401
+
             return GttsTTS(**kwargs)
         except ImportError:
             print("[vocals] gTTS not installed — falling back to pyttsx3")
@@ -132,6 +131,7 @@ def get_vocal_engine(name: str = "gtts", **kwargs) -> VocalEngine:
     if name == "pyttsx3":
         try:
             import pyttsx3  # noqa: F401
+
             return Pyttsx3TTS(**kwargs)
         except (ImportError, Exception) as exc:
             print(f"[vocals] pyttsx3 unavailable ({exc}) — instrumental mode")

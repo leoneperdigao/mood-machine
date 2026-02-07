@@ -19,8 +19,7 @@ SAMPLE_RATE: int = 44_100
 
 # MIDI / pitch helpers
 _NOTE_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
-_ENHARMONIC = {"Db": "C#", "Eb": "D#", "Fb": "E", "Gb": "F#", "Ab": "G#",
-               "Bb": "A#", "Cb": "B"}
+_ENHARMONIC = {"Db": "C#", "Eb": "D#", "Fb": "E", "Gb": "F#", "Ab": "G#", "Bb": "A#", "Cb": "B"}
 
 # ---------------------------------------------------------------------------
 # Pitch
@@ -60,8 +59,7 @@ def note_freq(name: str) -> float:
 # ---------------------------------------------------------------------------
 
 
-def sine(freq: float, duration: float, sr: int = SAMPLE_RATE,
-         phase: float = 0.0) -> np.ndarray:
+def sine(freq: float, duration: float, sr: int = SAMPLE_RATE, phase: float = 0.0) -> np.ndarray:
     """Pure sine wave."""
     t = np.arange(int(sr * duration)) / sr
     return np.sin(2 * np.pi * freq * t + phase)
@@ -88,7 +86,7 @@ def triangle(freq: float, duration: float, sr: int = SAMPLE_RATE) -> np.ndarray:
         if n * freq > sr / 2:
             break
         out += ((-1) ** k) / (n * n) * np.sin(2 * np.pi * n * freq * t)
-    out *= 8 / (np.pi ** 2)
+    out *= 8 / (np.pi**2)
     return out
 
 
@@ -120,8 +118,9 @@ def noise_gaussian(duration: float, sr: int = SAMPLE_RATE) -> np.ndarray:
 # ---------------------------------------------------------------------------
 
 
-def adsr(length: int, attack: float, decay: float, sustain: float,
-         release: float, sr: int = SAMPLE_RATE) -> np.ndarray:
+def adsr(
+    length: int, attack: float, decay: float, sustain: float, release: float, sr: int = SAMPLE_RATE
+) -> np.ndarray:
     """Generate an ADSR envelope of *length* samples.
 
     *attack*, *decay*, *release* are in **seconds**; *sustain* is a level [0, 1].
@@ -160,24 +159,23 @@ def linear_fade(length: int, fade_in: bool = True) -> np.ndarray:
 # ---------------------------------------------------------------------------
 
 
-def lowpass(audio: np.ndarray, cutoff: float, sr: int = SAMPLE_RATE,
-            order: int = 4) -> np.ndarray:
+def lowpass(audio: np.ndarray, cutoff: float, sr: int = SAMPLE_RATE, order: int = 4) -> np.ndarray:
     nyq = sr / 2.0
     cutoff = min(cutoff, nyq - 1)
     sos = butter(order, cutoff / nyq, btype="low", output="sos")
     return sosfilt(sos, audio)
 
 
-def highpass(audio: np.ndarray, cutoff: float, sr: int = SAMPLE_RATE,
-             order: int = 4) -> np.ndarray:
+def highpass(audio: np.ndarray, cutoff: float, sr: int = SAMPLE_RATE, order: int = 4) -> np.ndarray:
     nyq = sr / 2.0
     cutoff = max(cutoff, 1.0)
     sos = butter(order, cutoff / nyq, btype="high", output="sos")
     return sosfilt(sos, audio)
 
 
-def bandpass(audio: np.ndarray, low: float, high: float,
-             sr: int = SAMPLE_RATE, order: int = 4) -> np.ndarray:
+def bandpass(
+    audio: np.ndarray, low: float, high: float, sr: int = SAMPLE_RATE, order: int = 4
+) -> np.ndarray:
     nyq = sr / 2.0
     sos = butter(order, [low / nyq, high / nyq], btype="band", output="sos")
     return sosfilt(sos, audio)
@@ -216,13 +214,12 @@ def pad_to_length(audio: np.ndarray, length: int) -> np.ndarray:
     return np.pad(audio, (0, length - len(audio)))
 
 
-def place_audio(target: np.ndarray, source: np.ndarray,
-                offset: int) -> None:
+def place_audio(target: np.ndarray, source: np.ndarray, offset: int) -> None:
     """Add *source* into *target* starting at sample *offset* (in-place)."""
     end = min(offset + len(source), len(target))
     src_len = end - offset
     if src_len > 0:
-        target[offset: end] += source[:src_len]
+        target[offset:end] += source[:src_len]
 
 
 def pan_stereo(mono: np.ndarray, pan: float = 0.0) -> np.ndarray:

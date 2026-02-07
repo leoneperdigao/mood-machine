@@ -1,11 +1,11 @@
-from .drums import DrumSynthesizer
 from .bass import BassSynthesizer
+from .drums import DrumSynthesizer
 from .pads import PadSynthesizer
 from .textures import TextureGenerator
 
 __all__ = [
-    "DrumSynthesizer",
     "BassSynthesizer",
+    "DrumSynthesizer",
     "PadSynthesizer",
     "TextureGenerator",
 ]
