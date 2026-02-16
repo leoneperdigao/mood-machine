@@ -34,8 +34,8 @@ DEFAULTS: dict[str, Any] = {
     },
     "drums": {
         "pattern_style": "sparse",
-        "swing": 0.60,
-        "velocity_variation": 0.20,
+        "swing": 0.63,
+        "velocity_variation": 0.22,
         "hihat_density": 0.5,
     },
     "vocals": {
@@ -44,6 +44,11 @@ DEFAULTS: dict[str, Any] = {
         "delay_wet": 0.15,
         "delay_time_beats": 3,
     },
+    "lyrics": {
+        "engine": "llm",  # "llm" (Ollama, falls back to template) | "template"
+        "llm_model": "llama3.1:8b",
+        "llm_temperature": 1.0,
+    },
     "textures": {
         "vinyl_crackle_level": 0.12,
         "ambient_level": 0.08,
@@ -51,12 +56,13 @@ DEFAULTS: dict[str, Any] = {
     },
     "levels": {
         "kick": 0,
-        "snare": -2,
-        "hihat": -9,
-        "bass": -3,
-        "pads": -11,
-        "vocals": 2,
-        "textures": -20,
+        "snare": -4,
+        "hihat": -6,
+        "clap": -8,
+        "bass": -1,
+        "pads": -14,
+        "vocals": 1,
+        "textures": -22,
     },
     "arrangement": {
         "intro_bars": 8,

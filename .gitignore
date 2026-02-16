@@ -22,3 +22,4 @@ output/*
 !output/.gitkeep
 samples/*
 !samples/.gitkeep
+reference_tracks/

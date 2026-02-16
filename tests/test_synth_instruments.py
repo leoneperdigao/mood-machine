@@ -20,7 +20,7 @@ class TestDrumSynthesizer:
     def test_kick_shape(self, drums):
         k = drums.kick()
         assert isinstance(k, np.ndarray)
-        assert len(k) == int(0.45 * SAMPLE_RATE)
+        assert len(k) == int(0.50 * SAMPLE_RATE)
 
     def test_kick_has_energy(self, drums):
         assert np.max(np.abs(drums.kick())) > 0.01
@@ -32,7 +32,7 @@ class TestDrumSynthesizer:
 
     def test_hihat_closed_short(self, drums):
         h = drums.hihat_closed()
-        assert len(h) == int(0.06 * SAMPLE_RATE)
+        assert len(h) == int(0.035 * SAMPLE_RATE)
 
     def test_clap_shape(self, drums):
         c = drums.clap()

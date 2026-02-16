@@ -23,12 +23,20 @@ from mood_machine.synth.core import (
 DEFAULT_PAN: dict[str, float] = {
     "kick": 0.0,
     "snare": 0.0,
-    "hihat": 0.25,
-    "clap": -0.15,
+    "hihat": 0.20,  # wider panning for stereo image
+    "clap": -0.10,  # slight counter-pan to hi-hat
     "bass": 0.0,
     "pads": 0.0,  # will be stereo-widened separately
     "textures": 0.0,  # will be stereo-widened separately
     "vocals": 0.0,
+}
+
+# Haas effect delay (ms) per stem — tiny L/R delay creates stereo width from mono
+# Only applied to stems where it's musically appropriate
+_HAAS_DELAY_MS: dict[str, float] = {
+    "hihat": 2.5,  # 2.5ms → subtle stereo spread
+    "clap": 1.5,  # 1.5ms → slight width
+    "snare": 1.0,  # 1.0ms → very subtle
 }
 
 
@@ -43,6 +51,7 @@ class Mixer:
         vocal_reverb_wet: float = 0.40,
         vocal_delay_wet: float = 0.15,
         vocal_delay_beats: int = 3,
+        stereo_widen_amount: float = 0.6,
         sr: int = SAMPLE_RATE,
     ) -> None:
         self.stems = stems
@@ -51,6 +60,7 @@ class Mixer:
         self.vocal_reverb_wet = vocal_reverb_wet
         self.vocal_delay_wet = vocal_delay_wet
         self.vocal_delay_beats = vocal_delay_beats
+        self.stereo_widen_amount = stereo_widen_amount
         self.sr = sr
 
     # ------------------------------------------------------------------ #
@@ -89,9 +99,17 @@ class Mixer:
             pan_val = DEFAULT_PAN.get(name, 0.0)
             stereo = pan_stereo(audio, pan_val)
 
+            # -- Haas effect for drums (tiny L/R delay → stereo image) --
+            haas_ms = _HAAS_DELAY_MS.get(name, 0.0)
+            if haas_ms > 0:
+                delay_samples = int(haas_ms * 0.001 * self.sr)
+                # Delay the right channel by a few samples
+                stereo[:, 1] = np.roll(stereo[:, 1], delay_samples)
+                stereo[:delay_samples, 1] = 0.0  # zero the wrapped portion
+
             # -- Stereo widen pads & textures --
             if name in ("pads", "textures"):
-                stereo = effects.stereo_widen(stereo, amount=0.6)
+                stereo = effects.stereo_widen(stereo, amount=self.stereo_widen_amount)
 
             mixed_stereo_parts.append(stereo)
 
@@ -114,28 +132,26 @@ class Mixer:
         """Apply effects specific to each stem type."""
 
         if name == "vocals":
-            # Reverb
+            # Reverb (intimate room — keep vocals present, not washed out)
             if self.vocal_reverb_wet > 0:
                 audio = effects.reverb(
                     audio,
                     wet=self.vocal_reverb_wet,
-                    room_size=0.7,
-                    damping=0.5,
+                    room_size=0.35,
+                    damping=0.7,
                     sr=self.sr,
                 )
-            # Delay (synced to BPM)
+            # Delay (synced to BPM — subtle)
             if self.vocal_delay_wet > 0:
                 delay_time = (60.0 / self.bpm) * (self.vocal_delay_beats / 2)
                 audio = effects.delay(
                     audio,
                     delay_time=delay_time,
-                    feedback=0.3,
+                    feedback=0.15,
                     wet=self.vocal_delay_wet,
                     sr=self.sr,
                 )
-            # Gentle compression with makeup gain
-            audio = effects.compress(audio, threshold_db=-15, ratio=3, makeup_db=8)
-            # Normalize after effects so the level fader is predictable
+            # Normalize vocals to sit well in the mix (0.85 target peak)
             peak = np.max(np.abs(audio))
             if peak > 1e-6:
                 audio = audio / peak * 0.85
@@ -143,6 +159,11 @@ class Mixer:
         elif name == "snare":
             # Short reverb on snare for that trip-hop crack
             audio = effects.reverb(audio, wet=0.20, room_size=0.5, damping=0.6, sr=self.sr)
+
+        elif name in ("hihat", "clap"):
+            # Tiny room reverb so hats/claps sit in the mix
+            # rather than sounding dry and poking out
+            audio = effects.reverb(audio, wet=0.15, room_size=0.2, damping=0.8, sr=self.sr)
 
         elif name == "kick":
             # Gentle compression to tighten kick
@@ -174,6 +195,10 @@ class Mixer:
 
         # EQ: slight high-shelf cut for "vintage" feel
         stereo = effects.high_shelf(stereo, gain_db=-1.5, freq=10000, sr=self.sr)
+
+        # Master stereo widening — enhances the overall stereo field
+        if self.stereo_widen_amount > 0:
+            stereo = effects.stereo_widen(stereo, amount=self.stereo_widen_amount * 0.3)
 
         # Final normalise to -1 dBFS
         peak = np.max(np.abs(stereo))

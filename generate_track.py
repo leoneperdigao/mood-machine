@@ -64,9 +64,15 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p.add_argument(
         "--vocal-engine",
         "-v",
-        default="gtts",
-        choices=["gtts", "pyttsx3", "silent"],
-        help="TTS engine for vocals (default: gtts)",
+        default="edge-tts",
+        choices=["edge-tts", "piper", "gtts", "pyttsx3", "silent"],
+        help="TTS engine for vocals (default: edge-tts)",
+    )
+    p.add_argument(
+        "--voice",
+        default=None,
+        choices=["headache", "spectral", "broken_radio", "clean"],
+        help="Vocal processing preset (default: from mood config)",
     )
     p.add_argument(
         "--text",
@@ -101,6 +107,8 @@ def main(argv: list[str] | None = None) -> None:
     extra = {}
     if args.release:
         extra["release"] = True
+    if args.voice:
+        extra["voice"] = args.voice
 
     config = build_config(
         mood=args.mood,

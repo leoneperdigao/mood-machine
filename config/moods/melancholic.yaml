@@ -1,44 +1,51 @@
 # Mood Machine — Melancholic preset
-# Slow, heavy, dark — Portishead / Dummy-era vibes
+# Slow, heavy, dark — Headache / Vegyn reference-tuned
+# Calibrated against "The Beginning of the End" (Headache, 2023)
 
 mood: melancholic
-bpm: 75
+bpm: 70                       # reference: 69.8 BPM
 key: Am
 time_signature: 4/4
 
 synth:
-  pad_filter_cutoff: 1400
+  pad_filter_cutoff: 1800     # iter4: raised further toward reference centroid ~1958Hz
   pad_attack: 1.2
   pad_release: 2.5
   pad_detune_cents: 8
-  bass_character: warm       # warm | deep | distorted
-  drum_tone: dark            # dark | crisp | lo-fi
+  bass_character: warm        # warm | deep | distorted
+  drum_tone: crisp            # iter3: reverted — dark killed HF (centroid 1216→need 1958)
 
 drums:
-  pattern_style: sparse      # sparse | standard | busy
+  pattern_style: triphop       # 16th-note hats — reference has ~16 events/bar
   swing: 0.62
-  velocity_variation: 0.20
-  hihat_density: 0.5         # 0.0–1.0
+  velocity_variation: 0.38    # iter4: reference has 5.5dB more dynamic range
+  hihat_density: 0.7          # raised for denser hi-hat pattern
 
 vocals:
   tts_speed: slow
-  reverb_wet: 0.45
-  delay_wet: 0.15
-  delay_time_beats: 3        # delay in eighth-notes
+  reverb_wet: 0.18
+  delay_wet: 0.06
+  delay_time_beats: 3
+
+vocal_engine: edge-tts
+voice: headache
+
+mixer:
+  stereo_widen_amount: 1.0     # reference stereo width 0.31 (was 0.0)
 
 textures:
   vinyl_crackle_level: 0.14
   ambient_level: 0.08
   tape_hiss_level: 0.04
 
-levels:                       # dB relative to kick
-  kick: 0
-  snare: -2
-  hihat: -9
-  bass: -3
-  pads: -11
-  vocals: 2
-  textures: -20
+levels:                        # dB relative to kick — calibrated to reference
+  kick: 4                      # iter3: +2dB more, still 4dB short of ref sub
+  snare: -4
+  hihat: -3                    # iter4: raised +3dB — presence gap was 10dB
+  bass: -2                     # iter3: +1dB more sub-bass
+  pads: -1                     # iter4: mid-band still 6.6dB off
+  vocals: 6
+  textures: -24
 
 arrangement:
   intro_bars: 8
