@@ -148,26 +148,50 @@ def compress(
     threshold_db: float = -18.0,
     ratio: float = 4.0,
     makeup_db: float = 0.0,
+    attack_ms: float = 10.0,
+    release_ms: float = 100.0,
+    sr: int = SAMPLE_RATE,
 ) -> np.ndarray:
-    """Simple soft-knee compressor (vectorised, no attack/release)."""
+    """Soft-knee compressor with attack/release envelope.
+
+    Attack/release let transients through so the voice keeps punch.
+    """
     if audio.ndim == 2:
         out = np.copy(audio)
         for ch in range(audio.shape[1]):
-            out[:, ch] = _compress_mono(audio[:, ch], threshold_db, ratio, makeup_db)
+            out[:, ch] = _compress_mono(
+                audio[:, ch], threshold_db, ratio, makeup_db, attack_ms, release_ms, sr
+            )
         return out
-    return _compress_mono(audio, threshold_db, ratio, makeup_db)
+    return _compress_mono(audio, threshold_db, ratio, makeup_db, attack_ms, release_ms, sr)
 
 
-def _compress_mono(audio, threshold_db, ratio, makeup_db):
+def _compress_mono(
+    audio, threshold_db, ratio, makeup_db, attack_ms=10.0, release_ms=100.0, sr=SAMPLE_RATE
+):
     eps = 1e-10
     abs_a = np.abs(audio) + eps
     db = 20 * np.log10(abs_a)
 
-    compressed_db = np.copy(db)
+    # Target gain reduction
+    target_gr = np.zeros_like(db)
     above = db > threshold_db
-    compressed_db[above] = threshold_db + (db[above] - threshold_db) / ratio
+    target_gr[above] = (db[above] - threshold_db) * (1.0 - 1.0 / ratio)
 
-    gain = 10 ** ((compressed_db - db) / 20)
+    # Smoothed gain reduction with attack/release envelope
+    attack_coeff = np.exp(-1.0 / max(attack_ms * sr / 1000, 1))
+    release_coeff = np.exp(-1.0 / max(release_ms * sr / 1000, 1))
+
+    smoothed_gr = np.zeros_like(target_gr)
+    current = 0.0
+    for i in range(len(target_gr)):
+        if target_gr[i] > current:
+            current = attack_coeff * current + (1 - attack_coeff) * target_gr[i]
+        else:
+            current = release_coeff * current + (1 - release_coeff) * target_gr[i]
+        smoothed_gr[i] = current
+
+    gain = 10 ** (-smoothed_gr / 20)
     out = audio * gain
 
     # Makeup gain

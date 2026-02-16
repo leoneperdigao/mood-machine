@@ -21,6 +21,7 @@ from mood_machine.release import package_release
 from mood_machine.sequencer.arranger import Arranger
 from mood_machine.synth.core import SAMPLE_RATE
 from mood_machine.vocals.engine import get_vocal_engine
+from mood_machine.vocals.processor import VocalProcessor, split_into_sentences
 
 
 class MoodMachinePipeline:
@@ -90,31 +91,64 @@ class MoodMachinePipeline:
         print()
 
         # ── 2. Synthesise vocals ─────────────────────────────────────
-        engine_name = self.config.get("vocal_engine", "gtts")
+        engine_name = self.config.get("vocal_engine", "edge-tts")
         if engine_name is None:
-            engine_name = "gtts"
-        print(f"[2/5] Synthesising vocals (engine={engine_name}) …")
+            engine_name = "edge-tts"
+        print(f"[2/6] Synthesising vocals (engine={engine_name}) …")
 
         vocal_engine = get_vocal_engine(engine_name)
-        vocal_audio_list: list[np.ndarray] = []
 
-        for i, verse_text in enumerate(verses, 1):
-            print(f"      Processing verse {i} …")
-            try:
-                vox = vocal_engine.synthesise(verse_text)
-                # Normalise vocal level
-                mx = np.max(np.abs(vox))
-                if mx > 0:
-                    vox = vox / mx * 0.85
-                vocal_audio_list.append(vox)
-                dur = len(vox) / self.sr
-                print(f"      → {dur:.1f}s of audio")
-            except Exception as exc:
-                print(f"      ⚠  Vocal synthesis failed for verse {i}: {exc}")
-                vocal_audio_list.append(np.zeros(self.sr))  # 1s silence fallback
+        if vocal_engine.prefers_verse_level:
+            # ── Neural TTS: full verse at once (better prosody) ──────
+            raw_verse_sentences: list[list[np.ndarray]] = []
+            for i, verse_text in enumerate(verses, 1):
+                print(f"      Verse {i}: full-verse synthesis …")
+                try:
+                    vox = vocal_engine.synthesise(verse_text)
+                    dur = len(vox) / self.sr
+                    print(f"      → {dur:.1f}s of raw audio")
+                    # Wrap whole verse as single-element list (processor
+                    # treats each element as one chunk to humanise)
+                    raw_verse_sentences.append([vox])
+                except Exception as exc:
+                    print(f"      ⚠  Verse {i} synthesis failed: {exc}")
+                    raw_verse_sentences.append([np.zeros(self.sr)])
+        else:
+            # ── Legacy TTS: per-sentence (helps flat engines like gTTS) ──
+            raw_verse_sentences = []
+            for i, verse_text in enumerate(verses, 1):
+                sentences = split_into_sentences(verse_text)
+                print(f"      Verse {i}: {len(sentences)} sentences")
+                sentence_audios: list[np.ndarray] = []
+                for j, sent_text in enumerate(sentences):
+                    try:
+                        vox = vocal_engine.synthesise(sent_text)
+                        sentence_audios.append(vox)
+                    except Exception as exc:
+                        print(f"      ⚠  Sentence {j + 1} failed: {exc}")
+                        sentence_audios.append(np.zeros(int(self.sr * 0.5)))
+                total_dur = sum(len(s) for s in sentence_audios) / self.sr
+                print(f"      → {total_dur:.1f}s of raw audio")
+                raw_verse_sentences.append(sentence_audios)
 
-        # ── 3. Arrange ───────────────────────────────────────────────
-        print("[3/5] Arranging track …")
+        # ── 3. Humanise vocals (breath, vibrato, pace, dynamics) ─────
+        voice_name = self.config.get("voice", "headache")
+        if voice_name is None:
+            voice_name = "headache"
+        print(f"[3/6] Humanising vocals (voice={voice_name}) …")
+
+        vocal_processor = VocalProcessor(
+            preset=voice_name,
+            bpm=self.config.bpm,
+            sr=self.sr,
+        )
+        vocal_audio_list = vocal_processor.process_verses(raw_verse_sentences)
+        for i, vox in enumerate(vocal_audio_list, 1):
+            dur = len(vox) / self.sr
+            print(f"      Verse {i}: {dur:.1f}s (humanised)")
+
+        # ── 4. Arrange ───────────────────────────────────────────────
+        print("[4/6] Arranging track …")
         arranger = Arranger(
             bpm=self.config.bpm,
             config=self.config,
@@ -129,8 +163,8 @@ class MoodMachinePipeline:
         print(f"      Total duration: {duration_s:.1f}s ({duration_s / 60:.1f} min)")
         result["duration_seconds"] = duration_s
 
-        # ── 4. Mix ───────────────────────────────────────────────────
-        print("[4/5] Mixing …")
+        # ── 5. Mix ───────────────────────────────────────────────────
+        print("[5/6] Mixing …")
         voc_cfg = self.config.get("vocals", {})
         if not isinstance(voc_cfg, dict):
             voc_cfg = {}
@@ -147,7 +181,7 @@ class MoodMachinePipeline:
         master_stereo = mixer.mix()
         print(f"      Peak level: {20 * np.log10(np.max(np.abs(master_stereo)) + 1e-10):.1f} dBFS")
 
-        # ── 4b. Instrumental (needed for quality check) ──────────────
+        # ── 5b. Instrumental (needed for quality check) ──────────────
         instrumental_stems = {k: v for k, v in stems.items() if k != "vocals"}
         inst_mixer = Mixer(
             stems=instrumental_stems,
@@ -157,8 +191,8 @@ class MoodMachinePipeline:
         )
         inst_stereo = inst_mixer.mix()
 
-        # ── 4c. Quality check ────────────────────────────────────────
-        print("[4b/5] Quality check …")
+        # ── 5c. Quality check ────────────────────────────────────────
+        print("[5b/6] Quality check …")
         qc_report = run_quality_check(
             master=master_stereo,
             stems=stems,
@@ -174,8 +208,8 @@ class MoodMachinePipeline:
             "fail": qc_report.n_fail,
         }
 
-        # ── 5. Export ────────────────────────────────────────────────
-        print("[5/5] Exporting …")
+        # ── 6. Export ────────────────────────────────────────────────
+        print("[6/6] Exporting …")
         output_dir = Path(self.config.get("output_dir", "output"))
         output_dir.mkdir(parents=True, exist_ok=True)
 
@@ -220,9 +254,9 @@ class MoodMachinePipeline:
                 f.write(f"── Verse {i} ──\n{v}\n\n")
         result["lyrics_path"] = str(lyrics_path)
 
-        # ── 6. Release packaging (optional) ────────────────────────
+        # ── 7. Release packaging (optional) ────────────────────────────
         if self.config.get("release", False):
-            print("[6/6] Packaging release bundle …")
+            print("[7] Packaging release bundle …")
             bundle = package_release(result, output_dir=output_dir)
             result["release_zip"] = str(bundle["zip_path"])
             result["release_metadata"] = str(bundle["metadata_path"])

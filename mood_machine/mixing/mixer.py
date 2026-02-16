@@ -114,28 +114,26 @@ class Mixer:
         """Apply effects specific to each stem type."""
 
         if name == "vocals":
-            # Reverb
+            # Reverb (intimate room — keep vocals present, not washed out)
             if self.vocal_reverb_wet > 0:
                 audio = effects.reverb(
                     audio,
                     wet=self.vocal_reverb_wet,
-                    room_size=0.7,
-                    damping=0.5,
+                    room_size=0.35,
+                    damping=0.7,
                     sr=self.sr,
                 )
-            # Delay (synced to BPM)
+            # Delay (synced to BPM — subtle)
             if self.vocal_delay_wet > 0:
                 delay_time = (60.0 / self.bpm) * (self.vocal_delay_beats / 2)
                 audio = effects.delay(
                     audio,
                     delay_time=delay_time,
-                    feedback=0.3,
+                    feedback=0.15,
                     wet=self.vocal_delay_wet,
                     sr=self.sr,
                 )
-            # Gentle compression with makeup gain
-            audio = effects.compress(audio, threshold_db=-15, ratio=3, makeup_db=8)
-            # Normalize after effects so the level fader is predictable
+            # Normalize vocals to sit well in the mix (0.85 target peak)
             peak = np.max(np.abs(audio))
             if peak > 1e-6:
                 audio = audio / peak * 0.85

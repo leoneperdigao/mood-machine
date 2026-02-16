@@ -22,9 +22,12 @@ drums:
 
 vocals:
   tts_speed: normal
-  reverb_wet: 0.30
-  delay_wet: 0.20
+  reverb_wet: 0.12
+  delay_wet: 0.06
   delay_time_beats: 4
+
+vocal_engine: edge-tts
+voice: broken_radio
 
 textures:
   vinyl_crackle_level: 0.08
@@ -32,13 +35,13 @@ textures:
   tape_hiss_level: 0.06
 
 levels:
-  kick: 0
-  snare: -1
-  hihat: -7
-  bass: -2
-  pads: -10
-  vocals: 2
-  textures: -18
+  kick: -3
+  snare: -4
+  hihat: -11
+  bass: -5
+  pads: -13
+  vocals: 6
+  textures: -22
 
 arrangement:
   intro_bars: 4
