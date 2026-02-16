@@ -14,7 +14,7 @@ from pathlib import Path
 import numpy as np
 
 from mood_machine.config import MoodConfig
-from mood_machine.lyrics.generator import LyricGenerator
+from mood_machine.lyrics.llm_generator import get_lyric_generator
 from mood_machine.mixing.mixer import Mixer
 from mood_machine.quality import run_quality_check
 from mood_machine.release import package_release
@@ -68,8 +68,18 @@ class MoodMachinePipeline:
         print(f"{'=' * 60}\n")
 
         # ── 1. Generate lyrics ───────────────────────────────────────
-        print("[1/5] Generating lyrics …")
-        lyric_gen = LyricGenerator(mood=self.config.mood)
+        lyrics_cfg = self.config.get("lyrics", {})
+        if not isinstance(lyrics_cfg, dict):
+            lyrics_cfg = {}
+        lyrics_engine = lyrics_cfg.get("engine", "template")
+        print(f"[1/6] Generating lyrics (engine={lyrics_engine}) …")
+
+        lyric_gen = get_lyric_generator(
+            engine=lyrics_engine,
+            mood=self.config.mood,
+            model=lyrics_cfg.get("llm_model", "llama3.1:8b"),
+            temperature=lyrics_cfg.get("llm_temperature", 1.0),
+        )
         title = lyric_gen.generate_title()
         result["title"] = title
         print(f"      Title: {title}")
@@ -98,6 +108,9 @@ class MoodMachinePipeline:
 
         vocal_engine = get_vocal_engine(engine_name)
 
+        # Track sentence texts alongside audios for content-aware processing
+        verse_sentence_texts: list[list[str]] = []
+
         if vocal_engine.prefers_verse_level:
             # ── Neural TTS: full verse at once (better prosody) ──────
             raw_verse_sentences: list[list[np.ndarray]] = []
@@ -110,9 +123,11 @@ class MoodMachinePipeline:
                     # Wrap whole verse as single-element list (processor
                     # treats each element as one chunk to humanise)
                     raw_verse_sentences.append([vox])
+                    verse_sentence_texts.append([verse_text])
                 except Exception as exc:
                     print(f"      ⚠  Verse {i} synthesis failed: {exc}")
                     raw_verse_sentences.append([np.zeros(self.sr)])
+                    verse_sentence_texts.append([""])
         else:
             # ── Legacy TTS: per-sentence (helps flat engines like gTTS) ──
             raw_verse_sentences = []
@@ -130,6 +145,7 @@ class MoodMachinePipeline:
                 total_dur = sum(len(s) for s in sentence_audios) / self.sr
                 print(f"      → {total_dur:.1f}s of raw audio")
                 raw_verse_sentences.append(sentence_audios)
+                verse_sentence_texts.append(sentences)
 
         # ── 3. Humanise vocals (breath, vibrato, pace, dynamics) ─────
         voice_name = self.config.get("voice", "headache")
@@ -142,7 +158,10 @@ class MoodMachinePipeline:
             bpm=self.config.bpm,
             sr=self.sr,
         )
-        vocal_audio_list = vocal_processor.process_verses(raw_verse_sentences)
+        vocal_audio_list = vocal_processor.process_verses(
+            raw_verse_sentences,
+            verse_texts=verse_sentence_texts,
+        )
         for i, vox in enumerate(vocal_audio_list, 1):
             dur = len(vox) / self.sr
             print(f"      Verse {i}: {dur:.1f}s (humanised)")
@@ -176,6 +195,7 @@ class MoodMachinePipeline:
             vocal_reverb_wet=voc_cfg.get("reverb_wet", 0.40),
             vocal_delay_wet=voc_cfg.get("delay_wet", 0.15),
             vocal_delay_beats=voc_cfg.get("delay_time_beats", 3),
+            stereo_widen_amount=float(self.config.get("mixer.stereo_widen_amount", 0.6)),
             sr=self.sr,
         )
         master_stereo = mixer.mix()
