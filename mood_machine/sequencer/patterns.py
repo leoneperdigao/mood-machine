@@ -3,6 +3,10 @@ Drum patterns, bass lines and chord progressions for various moods.
 
 All patterns use a **16-step** grid per bar (i.e. 16th-note resolution).
 Velocities are 0.0 - 1.0.
+
+Hip-hop / Mac Miller influenced patterns — laid-back, soulful, with
+swing pocket and ghost notes.  Multiple variations per style allow
+per-bar rotation to avoid robotic repetition.
 """
 
 from __future__ import annotations
@@ -59,55 +63,196 @@ def chord_midi_notes(root: str, chord_type: str, octave: int = 3) -> list[int]:
 
 
 # ========================================================================= #
-#  Drum patterns — each is a dict of { instrument: list[16 velocities] }
+#  Velocity helpers
 # ========================================================================= #
 
 
-def _v(pattern: list[int], strong: float = 0.95, weak: float = 0.65) -> list[float]:
-    """Convert a 0/1 pattern to velocities."""
-    return [strong if x == 2 else (weak if x == 1 else 0.0) for x in pattern]
+def _v(
+    pattern: list[int],
+    strong: float = 0.95,
+    weak: float = 0.65,
+    ghost: float = 0.30,
+) -> list[float]:
+    """Convert a 0/1/2/3 pattern to velocities.
+
+    3 = strong hit, 2 = normal hit, 1 = ghost note, 0 = silence.
+    """
+    mapping = {0: 0.0, 1: ghost, 2: weak, 3: strong}
+    return [mapping.get(x, 0.0) for x in pattern]
 
 
-# noinspection PyDictCreation
-DRUM_PATTERNS: dict[str, dict[str, list[float]]] = {}
+# ========================================================================= #
+#  Drum patterns — hip-hop / boom-bap / lo-fi with multiple variations
+# ========================================================================= #
+#
+# Grid:  1 e & a  2 e & a  3 e & a  4 e & a
+# Steps: 0 1 2 3  4 5 6 7  8 9 A B  C D E F
+#
+# 3 = strong, 2 = normal, 1 = ghost note, 0 = silence
+#
+# Each style has a list of pattern variations.  The arranger rotates
+# through them per bar for organic variation.
 
-# -- SPARSE (intro / minimal sections) ----------------------------------- #
-DRUM_PATTERNS["sparse"] = {
-    #                  1 . . .  2 . . .  3 . . .  4 . . .
-    "kick": _v([2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0]),
-    "snare": _v([0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0]),
-    "hihat": _v([1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0]),
-    "clap": _v([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]),
-}
+DRUM_PATTERNS: dict[str, list[dict[str, list[float]]]] = {}
 
-# -- STANDARD (main verse) ----------------------------------------------- #
-DRUM_PATTERNS["standard"] = {
-    "kick": _v([2, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 1, 0]),
-    "snare": _v([0, 0, 0, 0, 2, 0, 0, 1, 0, 0, 0, 0, 2, 0, 0, 0]),
-    "hihat": _v([1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0]),
-    "clap": _v([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]),
-}
+# -- SPARSE (intro / minimal) --------------------------------------------- #
+DRUM_PATTERNS["sparse"] = [
+    {
+        #        1 e & a  2 e & a  3 e & a  4 e & a
+        "kick": _v([3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0]),
+        "snare": _v([0, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0]),
+        "hihat": _v([2, 0, 0, 0, 2, 0, 0, 0, 2, 0, 0, 0, 2, 0, 0, 0]),
+        "clap": _v([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]),
+    },
+    {
+        "kick": _v([3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0]),
+        "snare": _v([0, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0, 1, 0]),
+        "hihat": _v([2, 0, 0, 0, 2, 0, 0, 0, 2, 0, 0, 0, 2, 0, 0, 0]),
+        "clap": _v([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]),
+    },
+]
 
-# -- FULL (busy sections) ------------------------------------------------ #
-DRUM_PATTERNS["full"] = {
-    "kick": _v([2, 0, 0, 1, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 1, 0]),
-    "snare": _v([0, 0, 0, 0, 2, 0, 0, 1, 0, 0, 0, 0, 2, 0, 0, 1]),
-    "hihat": _v([1, 0, 1, 1, 1, 0, 1, 1, 1, 0, 1, 1, 1, 0, 1, 1]),
-    "clap": _v([0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0]),
-}
+# -- STANDARD (verse — laid-back hip-hop pocket) --------------------------- #
+# Kick on 1 with ghost kicks for bounce, snare on 3 (backbeat).
+# Hi-hats on quarter notes only — sparse and understated.
+# Clap is subtle (level 2) to avoid stacking too hard with snare.
+DRUM_PATTERNS["standard"] = [
+    {
+        #        1 e & a  2 e & a  3 e & a  4 e & a
+        "kick": _v([3, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 2, 0]),
+        "snare": _v([0, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 1, 0, 0, 0, 0]),
+        "hihat": _v([2, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0]),
+        "clap": _v([0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0]),
+    },
+    {
+        # Variation: kick anticipates beat 3
+        "kick": _v([3, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 1, 0]),
+        "snare": _v([0, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 1, 0, 0]),
+        "hihat": _v([2, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0]),
+        "clap": _v([0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0]),
+    },
+    {
+        # Variation: syncopated kick, ghost snare
+        "kick": _v([3, 0, 0, 1, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0]),
+        "snare": _v([0, 0, 0, 0, 0, 0, 1, 0, 3, 0, 0, 0, 0, 0, 0, 1]),
+        "hihat": _v([2, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 2, 0, 1, 0]),
+        "clap": _v([0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0]),
+    },
+    {
+        # Variation: double kick before snare
+        "kick": _v([3, 0, 0, 0, 0, 0, 2, 2, 0, 0, 0, 0, 0, 0, 1, 0]),
+        "snare": _v([0, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0]),
+        "hihat": _v([2, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 1]),
+        "clap": _v([0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0]),
+    },
+]
 
-# -- VARIATION (bridge / breakdown) --------------------------------------- #
-DRUM_PATTERNS["variation"] = {
-    "kick": _v([2, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 2, 0, 0, 0]),
-    "snare": _v([0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0]),
-    "hihat": _v([1, 0, 0, 1, 0, 0, 1, 0, 1, 0, 0, 1, 0, 0, 1, 0]),
-    "clap": _v([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0]),
-}
+# -- FULL (busy sections — 8th-note hats, more energy) -------------------- #
+# Full sections get 8th-note hi-hats for drive, but still using
+# normal velocity (2) not strong — keeps them in the background.
+DRUM_PATTERNS["full"] = [
+    {
+        #        1 e & a  2 e & a  3 e & a  4 e & a
+        "kick": _v([3, 0, 0, 1, 0, 0, 2, 0, 0, 0, 0, 1, 0, 0, 2, 0]),
+        "snare": _v([0, 0, 0, 0, 0, 0, 0, 1, 3, 0, 0, 0, 0, 1, 0, 0]),
+        "hihat": _v([2, 0, 2, 0, 2, 0, 2, 0, 2, 0, 2, 0, 2, 0, 2, 0]),
+        "clap": _v([0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0]),
+    },
+    {
+        # Variation: broken beat
+        "kick": _v([3, 0, 0, 0, 0, 1, 0, 2, 0, 0, 0, 0, 2, 0, 0, 1]),
+        "snare": _v([0, 0, 0, 0, 0, 0, 0, 0, 3, 0, 1, 0, 0, 0, 0, 0]),
+        "hihat": _v([2, 0, 2, 0, 2, 0, 2, 0, 2, 0, 2, 0, 2, 0, 2, 0]),
+        "clap": _v([0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0]),
+    },
+    {
+        # Variation: soulful, open hat on &s
+        "kick": _v([3, 0, 0, 0, 0, 0, 0, 2, 0, 0, 2, 0, 0, 0, 0, 1]),
+        "snare": _v([0, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0, 1, 0]),
+        "hihat": _v([2, 0, 2, 0, 2, 0, 1, 0, 2, 0, 2, 0, 2, 0, 1, 0]),
+        "clap": _v([0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0]),
+    },
+]
+
+# -- TRIPHOP (Headache / Vegyn-style — 16th-note hats, dense ~16 events/bar) #
+# Reference analysis shows ~16 events/bar.  16th-note hi-hats give 16 hat
+# events alone; combined with ghost kicks and snare ghosts this creates the
+# hypnotic, sample-machine density typical of Vegyn's production.
+DRUM_PATTERNS["triphop"] = [
+    {
+        #        1 e & a  2 e & a  3 e & a  4 e & a
+        "kick": _v([3, 0, 0, 1, 0, 0, 2, 0, 0, 0, 1, 0, 0, 0, 2, 0]),
+        "snare": _v([0, 0, 0, 0, 0, 0, 0, 1, 3, 0, 0, 0, 0, 1, 0, 0]),
+        "hihat": _v([2, 1, 2, 1, 2, 1, 2, 1, 2, 1, 2, 1, 2, 1, 2, 1]),
+        "clap": _v([0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0]),
+    },
+    {
+        # Variation: syncopated kick, consistent 16th hats
+        "kick": _v([3, 0, 0, 0, 0, 1, 0, 2, 0, 0, 0, 0, 2, 0, 0, 1]),
+        "snare": _v([0, 0, 0, 0, 0, 0, 0, 0, 3, 0, 1, 0, 0, 0, 0, 0]),
+        "hihat": _v([2, 1, 2, 1, 2, 1, 2, 1, 2, 1, 2, 1, 2, 1, 2, 1]),
+        "clap": _v([0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0]),
+    },
+    {
+        # Variation: accent shifts, ghost snare on "a" of 4
+        "kick": _v([3, 0, 0, 1, 0, 0, 0, 2, 0, 0, 2, 0, 0, 0, 0, 1]),
+        "snare": _v([0, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0, 1, 0]),
+        "hihat": _v([2, 1, 2, 1, 2, 1, 1, 1, 2, 1, 2, 1, 2, 1, 1, 1]),
+        "clap": _v([0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0]),
+    },
+]
+
+# -- VARIATION (bridge / breakdown — half-time, spacious) ----------------- #
+DRUM_PATTERNS["variation"] = [
+    {
+        #        1 e & a  2 e & a  3 e & a  4 e & a
+        "kick": _v([3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]),
+        "snare": _v([0, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0]),
+        "hihat": _v([2, 0, 0, 1, 0, 0, 2, 0, 0, 0, 0, 1, 0, 0, 2, 0]),
+        "clap": _v([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]),
+    },
+    {
+        # Variation: with rim ghost
+        "kick": _v([3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0]),
+        "snare": _v([0, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0, 1, 0]),
+        "hihat": _v([2, 0, 0, 1, 0, 0, 2, 0, 0, 0, 0, 1, 0, 0, 2, 0]),
+        "clap": _v([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]),
+    },
+]
 
 
-def get_drum_patterns(style: str = "standard") -> dict[str, list[float]]:
-    """Return the drum pattern dict for a given style."""
+def get_drum_patterns(style: str = "standard") -> list[dict[str, list[float]]]:
+    """Return the list of pattern variations for a given style.
+
+    The arranger picks from these per bar for organic variation.
+    """
     return DRUM_PATTERNS.get(style, DRUM_PATTERNS["standard"])
+
+
+def get_drum_pattern_for_bar(style: str, bar_index: int, total_bars: int) -> dict[str, list[float]]:
+    """Pick a specific pattern variation for a given bar.
+
+    Uses a deterministic rotation with occasional random picks
+    to stay musical but avoid exact repetition.
+    """
+    variations = get_drum_patterns(style)
+    n = len(variations)
+    if n == 1:
+        return variations[0]
+
+    # Primary pattern for most bars, variations sprinkled in
+    # Every 4th bar, consider a variation
+    if bar_index % 4 == 3:
+        # Last bar of each 4-bar phrase: pick a variation
+        idx = (bar_index // 4 + 1) % n
+    elif bar_index == total_bars - 1:
+        # Final bar of section: use last variation (often a fill)
+        idx = n - 1
+    else:
+        # Main groove: stick to primary (index 0)
+        idx = 0
+
+    return variations[idx]
 
 
 # ========================================================================= #

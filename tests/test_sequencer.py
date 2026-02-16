@@ -18,13 +18,17 @@ from mood_machine.sequencer.patterns import (
 class TestDrumPatterns:
     @pytest.mark.parametrize("style", ["sparse", "standard", "full", "variation"])
     def test_pattern_has_16_steps(self, style):
-        pattern = get_drum_patterns(style)
-        assert isinstance(pattern, dict)
-        for inst, steps in pattern.items():
-            assert len(steps) == 16, f"{inst} in {style} has {len(steps)} steps"
+        variations = get_drum_patterns(style)
+        assert isinstance(variations, list)
+        assert len(variations) >= 1
+        for variation in variations:
+            assert isinstance(variation, dict)
+            for inst, steps in variation.items():
+                assert len(steps) == 16, f"{inst} in {style} has {len(steps)} steps"
 
     def test_standard_has_kick(self):
-        pattern = get_drum_patterns("standard")
+        variations = get_drum_patterns("standard")
+        pattern = variations[0]
         assert "kick" in pattern
         assert sum(pattern["kick"]) > 0
 

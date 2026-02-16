@@ -14,7 +14,7 @@ import numpy as np
 from mood_machine.sequencer.patterns import (
     get_bass_pattern,
     get_chord_progression,
-    get_drum_patterns,
+    get_drum_pattern_for_bar,
 )
 from mood_machine.synth.bass import BassSynthesizer
 from mood_machine.synth.core import (
@@ -47,14 +47,14 @@ SECTION_DEFS: dict[str, dict[str, Any]] = {
         "vocals": False,
     },
     "verse": {
-        "drums": "standard",
+        "drums": "_config",  # resolved at runtime from drums.pattern_style
         "bass": "standard",
         "pads": True,
         "textures": True,
         "vocals": True,
     },
     "verse_full": {
-        "drums": "full",
+        "drums": "_config_full",  # resolved at runtime: config style or "full" fallback
         "bass": "full",
         "pads": True,
         "textures": True,
@@ -229,9 +229,26 @@ class Arranger:
             section_samples = int(section_bars * self.spb * self.sr)
 
             # -- Drums -----------------------------------------------------
-            if sec_def["drums"] is not None:
-                drum_pattern = get_drum_patterns(sec_def["drums"])
-                drum_audio = self._render_drums(drum_pattern, section_bars, swing, vel_var)
+            drum_style = sec_def["drums"]
+            if drum_style == "_config":
+                # Use the configured pattern style from YAML
+                drum_style = self.config.get("drums.pattern_style", "standard")
+                if drum_style is None:
+                    drum_style = "standard"
+            elif drum_style == "_config_full":
+                # Full sections: use config style if denser than "full", else "full"
+                cfg_style = self.config.get("drums.pattern_style", "full")
+                if cfg_style in ("triphop",):
+                    drum_style = cfg_style  # triphop is denser than full
+                else:
+                    drum_style = "full"
+            if drum_style is not None:
+                drum_audio = self._render_drums_section(
+                    drum_style,
+                    section_bars,
+                    swing,
+                    vel_var,
+                )
                 for inst in ["kick", "snare", "hihat", "clap"]:
                     if inst in drum_audio:
                         place_audio(stems[inst], drum_audio[inst], sample_offset)
@@ -291,65 +308,109 @@ class Arranger:
             ("outro", arr_cfg.get("outro_bars", 8)),
         ]
 
-    def _render_drums(
+    def _render_drums_section(
         self,
-        pattern: dict[str, list[float]],
+        style: str,
         bars: int,
         swing: float = 0.58,
         vel_var: float = 0.2,
     ) -> dict[str, np.ndarray]:
-        """Render drum pattern for *bars* bars with swing and humanisation."""
+        """Render drums for a section, rotating patterns per bar.
+
+        Key improvements over the old ``_render_drums``:
+        - Per-bar pattern variation (picks from multiple grooves)
+        - Swing applied to the "e" and "a" positions (off-16ths), not
+          just odd steps — this creates the lazy, behind-the-beat
+          hip-hop pocket
+        - Larger timing jitter (±8ms) for a more human feel
+        - Per-instrument velocity curves (kick is tighter, hats looser)
+        """
         step_dur = 60.0 / self.bpm / 4  # 16th note duration
         bar_samples = int(self.spb * self.sr)
         total = bar_samples * bars
 
-        result: dict[str, np.ndarray] = {}
+        # Pre-render one-shots for kick and snare (consistent tone)
+        # Hi-hats and claps are regenerated per-hit for natural variation
+        kick_sound = self.drums.kick()
+        snare_sound = self.drums.snare()
 
-        # Pre-render one-shots
-        sounds = {
-            "kick": self.drums.kick(),
-            "snare": self.drums.snare(),
-            "hihat": self.drums.hihat_closed(),
-            "clap": self.drums.clap(),
+        _ALL_INSTS = ["kick", "snare", "hihat", "clap"]
+
+        # Per-instrument velocity variation (kick tight, hats loose)
+        inst_vel_var = {
+            "kick": vel_var * 0.6,
+            "snare": vel_var * 0.8,
+            "hihat": vel_var * 1.3,
+            "clap": vel_var * 0.7,
         }
 
-        for inst, velocities in pattern.items():
-            if inst not in sounds:
-                continue
-            stem = np.zeros(total)
-            one_shot = sounds[inst]
+        # Per-instrument timing jitter (seconds) — lazy pocket
+        inst_jitter = {
+            "kick": 0.005,  # ±5ms — tight
+            "snare": 0.008,  # ±8ms — slightly behind
+            "hihat": 0.006,  # ±6ms — loose
+            "clap": 0.003,  # ±3ms — tight (layered with snare)
+        }
 
-            for bar_i in range(bars):
+        # Init stems
+        result: dict[str, np.ndarray] = {inst: np.zeros(total) for inst in _ALL_INSTS}
+
+        for bar_i in range(bars):
+            # Pick pattern for this bar (rotates through variations)
+            pattern = get_drum_pattern_for_bar(style, bar_i, bars)
+
+            for inst, velocities in pattern.items():
+                if inst not in _ALL_INSTS:
+                    continue
+
+                vv = inst_vel_var.get(inst, vel_var)
+                jitter_range = inst_jitter.get(inst, 0.005)
+
                 for step, vel in enumerate(velocities):
                     if vel < 0.01:
                         continue
 
-                    # Apply velocity variation
-                    v = vel * (1.0 + np.random.uniform(-vel_var, vel_var))
+                    # Velocity variation
+                    v = vel * (1.0 + np.random.uniform(-vv, vv))
                     v = np.clip(v, 0.05, 1.0)
 
-                    # Swing: delay odd-numbered 8th-note positions
-                    # Steps 1,3,5,7,9,11,13,15 are the off-beats in 16th-note grid
-                    # But typically swing applies to the "and" of each beat (steps 2,6,10,14)
+                    # Swing: apply to the "e" and "a" subdivisions
+                    # In a 16-step grid, the "&" positions (2,6,10,14)
+                    # get the main swing push.  "e" and "a" (1,3,5,7..)
+                    # get a gentler amount.
                     swing_offset = 0.0
-                    if step % 2 == 1:
-                        swing_offset = (swing - 0.5) * step_dur * 2
+                    if step % 4 == 2:
+                        # The "&" of each beat — main swing target
+                        swing_offset = (swing - 0.5) * step_dur * 1.8
+                    elif step % 2 == 1:
+                        # Off-16ths — gentler swing
+                        swing_offset = (swing - 0.5) * step_dur * 0.8
 
-                    # Timing jitter for humanisation
-                    jitter = np.random.uniform(-0.004, 0.004)
+                    # Timing jitter (per-instrument)
+                    jitter = np.random.uniform(-jitter_range, jitter_range)
 
                     time_s = bar_i * self.spb + step * step_dur + swing_offset + jitter
                     pos = int(time_s * self.sr)
                     if pos < 0:
                         pos = 0
 
+                    # Get the one-shot — regenerate hi-hats and claps
+                    # per-hit so the frequency jitter actually creates
+                    # natural variation between hits
+                    if inst == "kick":
+                        one_shot = kick_sound
+                    elif inst == "snare":
+                        one_shot = snare_sound
+                    elif inst == "hihat":
+                        one_shot = self.drums.hihat_closed()
+                    else:  # clap
+                        one_shot = self.drums.clap()
+
                     hit = one_shot * v
                     end = min(pos + len(hit), total)
                     src_len = end - pos
                     if src_len > 0:
-                        stem[pos:end] += hit[:src_len]
-
-            result[inst] = stem
+                        result[inst][pos:end] += hit[:src_len]
 
         return result
 
