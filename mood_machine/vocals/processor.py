@@ -146,6 +146,19 @@ class VoicePreset:
     pre_saturation: float = 1.08
     noise_floor: float = 0.004
 
+    # ── Formant EQ (voice presence + warmth) ─────────────────────────
+    presence_boost_db: float = 3.0  # peak at ~3kHz, voice "cuts through"
+    warmth_boost_db: float = 2.0  # peak at ~250Hz, chest resonance
+
+    # ── Room tone (convolution-based spatial feel) ───────────────────
+    room_tone: float = 0.08  # wet amount (0 = off)
+
+    # ── Content-aware pauses ─────────────────────────────────────────
+    content_aware_pauses: bool = True  # vary pause length by punctuation
+
+    # ── Emotional word emphasis ──────────────────────────────────────
+    word_emphasis: bool = True  # detect + emphasise emotionally charged words
+
     extra: dict = field(default_factory=dict)
 
 
@@ -181,6 +194,11 @@ VOICE_PRESETS: dict[str, VoicePreset] = {
         normalize_peak=0.92,
         pre_saturation=1.10,
         noise_floor=0.004,
+        presence_boost_db=3.0,
+        warmth_boost_db=2.0,
+        room_tone=0.08,
+        content_aware_pauses=True,
+        word_emphasis=True,
     ),
     # Spectral: dreamy, slow, introspective — dissociated monologue
     "spectral": VoicePreset(
@@ -209,6 +227,11 @@ VOICE_PRESETS: dict[str, VoicePreset] = {
         normalize_peak=0.85,
         pre_saturation=1.08,
         noise_floor=0.006,
+        presence_boost_db=1.5,  # softer presence, more dreamlike
+        warmth_boost_db=3.0,  # extra warmth for dreamy quality
+        room_tone=0.15,  # more room feel, more distance
+        content_aware_pauses=True,
+        word_emphasis=False,  # no emphasis — everything feels equal in a dream
     ),
     # Broken Radio: jittery, claustrophobic, nervous — paranoid narrator
     "broken_radio": VoicePreset(
@@ -238,6 +261,11 @@ VOICE_PRESETS: dict[str, VoicePreset] = {
         normalize_peak=0.88,
         pre_saturation=1.4,
         noise_floor=0.012,
+        presence_boost_db=4.0,  # aggressive presence, claustrophobic
+        warmth_boost_db=1.0,  # less warmth, more midrange
+        room_tone=0.04,  # tiny room, close
+        content_aware_pauses=True,
+        word_emphasis=True,
     ),
     # Clean: minimal processing, natural — just breaths and pacing
     "clean": VoicePreset(
@@ -263,6 +291,11 @@ VOICE_PRESETS: dict[str, VoicePreset] = {
         normalize_peak=0.85,
         pre_saturation=1.0,
         noise_floor=0.0,
+        presence_boost_db=1.0,
+        warmth_boost_db=1.0,
+        room_tone=0.0,
+        content_aware_pauses=False,
+        word_emphasis=False,
     ),
 }
 
@@ -313,11 +346,21 @@ class VocalProcessor:
     def process_verse_sentences(
         self,
         sentence_audios: list[np.ndarray],
+        sentence_texts: list[str] | None = None,
     ) -> np.ndarray:
         """Humanise individual sentence audios and assemble into one verse.
 
         This is the **primary entry point** — it gives per-sentence control
         over pace, pitch, dynamics, and inserts breaths between sentences.
+
+        Parameters
+        ----------
+        sentence_audios:
+            List of per-sentence numpy arrays from the TTS engine.
+        sentence_texts:
+            Optional list of sentence strings (same length as audios).
+            When provided, enables content-aware pauses and emotional
+            word emphasis.
         """
         if not sentence_audios:
             return np.zeros(self.sr, dtype=np.float64)
@@ -354,6 +397,10 @@ class VocalProcessor:
             # 4. Dynamic contour
             sent *= dynamic_gains[i]
 
+            # 5. Emotional word emphasis (per-sentence, needs text)
+            if self.preset.word_emphasis and sentence_texts and i < len(sentence_texts):
+                sent = self._apply_word_emphasis(sent, sentence_texts[i])
+
             # --- Insert breath before this sentence (not the first) -------
             if i > 0 and np.random.random() < self.preset.breath_probability:
                 breath = self._generate_breath()
@@ -361,7 +408,10 @@ class VocalProcessor:
 
             # --- Pause between sentences ----------------------------------
             if i > 0:
-                pause = self._generate_pause()
+                sent_text = (
+                    sentence_texts[i] if sentence_texts and i < len(sentence_texts) else None
+                )
+                pause = self._generate_pause(sentence_text=sent_text)
                 processed_parts.append(pause)
 
             processed_parts.append(sent)
@@ -374,12 +424,16 @@ class VocalProcessor:
 
         # --- Global post-processing (applied to the whole verse) ----------
         verse = self._eq(verse)
+        verse = self._formant_eq(verse)
         verse = self._lofi_degrade(verse)
 
         if self.preset.pre_saturation > 1.0:
             verse = self._saturate(verse)
 
         verse = self._stutter(verse)
+
+        if self.preset.room_tone > 0:
+            verse = self._apply_room_tone(verse)
 
         if self.preset.noise_floor > 0:
             verse = self._add_noise_floor(verse)
@@ -392,11 +446,21 @@ class VocalProcessor:
         self,
         verses: list[list[np.ndarray]],
         section_durations: list[int] | None = None,
+        verse_texts: list[list[str]] | None = None,
     ) -> list[np.ndarray]:
-        """Process multiple verses (each is a list of sentence audios)."""
+        """Process multiple verses (each is a list of sentence audios).
+
+        Parameters
+        ----------
+        verse_texts:
+            Optional list of per-verse sentence text lists, matching the
+            structure of *verses*.  Enables content-aware pauses and
+            word emphasis.
+        """
         results: list[np.ndarray] = []
         for i, sentence_list in enumerate(verses):
-            processed = self.process_verse_sentences(sentence_list)
+            texts = verse_texts[i] if verse_texts and i < len(verse_texts) else None
+            processed = self.process_verse_sentences(sentence_list, sentence_texts=texts)
 
             # Optional tempo-sync stretch to fit arrangement section
             if self.preset.tempo_sync and section_durations and i < len(section_durations):
@@ -600,9 +664,32 @@ class VocalProcessor:
 
         return breath
 
-    def _generate_pause(self) -> np.ndarray:
-        """Generate a natural silence gap between sentences."""
+    def _generate_pause(self, sentence_text: str | None = None) -> np.ndarray:
+        """Generate a natural silence gap between sentences.
+
+        When ``content_aware_pauses`` is on and sentence text is available,
+        the pause length varies based on trailing punctuation:
+
+        - Period / full stop: base pause
+        - Comma: short pause (0.4x base)
+        - Dash / ellipsis: long dramatic pause (1.6x base)
+        - Question mark: medium pause (0.8x base)
+        """
         base_ms = self.preset.pause_ms
+
+        # Content-aware multiplier
+        if self.preset.content_aware_pauses and sentence_text:
+            text = sentence_text.rstrip()
+            if text.endswith("..."):
+                base_ms *= 1.6  # dramatic trailing off
+            elif text.endswith("--") or text.endswith(" -"):
+                base_ms *= 1.5  # interrupted thought
+            elif text.endswith(","):
+                base_ms *= 0.4  # quick breath between clauses
+            elif text.endswith("?"):
+                base_ms *= 0.8  # slight pause after question
+            # Period is the default (1.0x)
+
         variation = self.preset.pause_variation
         ms = base_ms * (1.0 + np.random.uniform(-variation, variation))
         ms = max(50.0, ms)  # at least 50 ms
@@ -628,6 +715,138 @@ class VocalProcessor:
             audio = sosfilt(sos, audio)
 
         return audio
+
+    def _formant_eq(self, audio: np.ndarray) -> np.ndarray:
+        """Presence boost (~3kHz) and chest warmth (~250Hz) for vocal body.
+
+        Makes the voice feel like it's coming from a person in a room rather
+        than from a speaker playing a computer.  Uses simple peak EQ via
+        a bandpass-add technique.
+        """
+        nyq = self.sr / 2.0
+
+        # Presence boost: extract the 2-4kHz band, amplify, add back
+        presence_db = self.preset.presence_boost_db
+        if presence_db > 0.1:
+            low_p = min(2000.0 / nyq, 0.95)
+            high_p = min(4000.0 / nyq, 0.98)
+            if 0 < low_p < high_p < 1.0:
+                sos = butter(2, [low_p, high_p], btype="band", output="sos")
+                band = sosfilt(sos, audio)
+                gain = 10 ** (presence_db / 20.0) - 1.0
+                audio = audio + band * gain
+
+        # Warmth boost: extract the 180-350Hz band, amplify, add back
+        warmth_db = self.preset.warmth_boost_db
+        if warmth_db > 0.1:
+            low_w = max(180.0 / nyq, 0.01)
+            high_w = min(350.0 / nyq, 0.95)
+            if 0 < low_w < high_w < 1.0:
+                sos = butter(2, [low_w, high_w], btype="band", output="sos")
+                band = sosfilt(sos, audio)
+                gain = 10 ** (warmth_db / 20.0) - 1.0
+                audio = audio + band * gain
+
+        return audio
+
+    def _apply_room_tone(self, audio: np.ndarray) -> np.ndarray:
+        """Apply a small synthetic room impulse response for spatial feel.
+
+        Creates early reflections at typical room distances to make the
+        voice feel "in a room" rather than "in a computer".
+        """
+        wet = self.preset.room_tone
+        if wet <= 0:
+            return audio
+
+        from scipy.signal import fftconvolve
+
+        # Synthesise a small room IR (early reflections only, ~80ms)
+        ir_len = int(0.08 * self.sr)
+        ir = np.zeros(ir_len, dtype=np.float64)
+        ir[0] = 1.0  # direct sound
+
+        # Early reflections at typical small-room delays
+        reflection_times_ms = [7, 13, 21, 29, 41, 53, 67]
+        for i, t_ms in enumerate(reflection_times_ms):
+            idx = int(t_ms / 1000.0 * self.sr)
+            if idx < ir_len:
+                # Reflections get quieter and more diffuse with time
+                amp = 0.3 * (0.7**i) * np.random.uniform(0.7, 1.0)
+                # Alternate polarity for natural feel
+                ir[idx] = amp * (1 if i % 2 == 0 else -1)
+
+        # Apply convolution
+        wet_signal = fftconvolve(audio, ir, mode="full")[: len(audio)]
+
+        return audio * (1.0 - wet) + wet_signal * wet
+
+    # ── Emotional word emphasis ──────────────────────────────────────
+
+    # Words that trigger subtle emphasis (volume + timing)
+    _EMPHASIS_TRIGGERS = frozenset(
+        {
+            "never",
+            "always",
+            "nothing",
+            "everything",
+            "alone",
+            "cold",
+            "empty",
+            "lost",
+            "broken",
+            "silent",
+            "dead",
+            "gone",
+            "hate",
+            "love",
+            "god",
+            "miserable",
+            "sorry",
+            "remember",
+            "forget",
+            "waiting",
+            "hoping",
+            "honestly",
+            "actually",
+            "certain",
+            "supposed",
+            "horrible",
+            "wrong",
+            "mean",
+            "real",
+            "true",
+            "strange",
+            "scared",
+            "afraid",
+            "tired",
+        }
+    )
+
+    def _apply_word_emphasis(self, audio: np.ndarray, text: str) -> np.ndarray:
+        """Detect emotionally charged words and apply subtle emphasis.
+
+        When a trigger word is found, apply a gentle volume boost across
+        the audio.  This is a coarse approximation (we don't have word-level
+        timestamps) but still adds perceptible weight to emotional sentences.
+        """
+        words = set(re.sub(r"[^a-z\s]", "", text.lower()).split())
+        n_triggers = len(words & self._EMPHASIS_TRIGGERS)
+
+        if n_triggers == 0:
+            return audio
+
+        # More trigger words = more emphasis (capped)
+        boost_db = min(n_triggers * 1.0, 3.0)
+        gain = 10 ** (boost_db / 20.0)
+
+        # Apply with a gentle fade to avoid clicks
+        out = audio * gain
+        fade = min(512, len(out) // 4)
+        if fade > 0:
+            out[:fade] *= np.linspace(1.0 / gain, 1.0, fade)
+
+        return out
 
     def _lofi_degrade(self, audio: np.ndarray) -> np.ndarray:
         """Subtle bitcrush / sample-rate reduction for warmth."""

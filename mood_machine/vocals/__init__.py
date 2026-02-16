@@ -1,4 +1,6 @@
 from .engine import (
+    BarkEngine,
+    ChatterboxEngine,
     EdgeTTSEngine,
     GttsTTS,
     PiperTTSEngine,
@@ -8,6 +10,8 @@ from .engine import (
 )
 
 __all__ = [
+    "BarkEngine",
+    "ChatterboxEngine",
     "EdgeTTSEngine",
     "GttsTTS",
     "PiperTTSEngine",
