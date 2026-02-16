@@ -62,17 +62,35 @@ class PadSynthesizer:
             for cents in detune_spread:
                 freq = base_freq * (2.0 ** (cents / 1200.0))
                 t = np.arange(n) / self.sr
-                # Mix saw-ish + sine for warmth
+                # Rich harmonic stack: fundamental through 5th partial
+                # pushes energy into the 500Hz-2kHz mid-range band
                 phase = np.random.uniform(0, 2 * np.pi)
                 voice = (
-                    np.sin(2 * np.pi * freq * t + phase) * 0.6
-                    + np.sin(2 * np.pi * freq * 2 * t + phase * 1.3) * 0.15
-                    + np.sin(2 * np.pi * freq * 3 * t + phase * 0.7) * 0.05
+                    np.sin(2 * np.pi * freq * t + phase) * 0.50  # fundamental
+                    + np.sin(2 * np.pi * freq * 2 * t + phase * 1.3) * 0.18  # 2nd harmonic
+                    + np.sin(2 * np.pi * freq * 3 * t + phase * 0.7) * 0.10  # 3rd harmonic
+                    + np.sin(2 * np.pi * freq * 4 * t + phase * 1.1) * 0.06  # 4th harmonic
+                    + np.sin(2 * np.pi * freq * 5 * t + phase * 0.5) * 0.03  # 5th harmonic
                 )
                 out += voice
 
+        # Octave-doubled layer: adds body in the 500Hz-1kHz mid region
+        # (base notes at octave 3 are ~130-250Hz, doubling puts them at 260-500Hz
+        # and their harmonics land squarely in the mid band)
+        octave_up = np.zeros(n, dtype=np.float64)
+        for note in midi_notes:
+            freq_up = midi_to_freq(note + 12)  # one octave higher
+            t = np.arange(n) / self.sr
+            phase = np.random.uniform(0, 2 * np.pi)
+            octave_up += (
+                np.sin(2 * np.pi * freq_up * t + phase) * 0.25
+                + np.sin(2 * np.pi * freq_up * 2 * t + phase * 0.8) * 0.08
+            )
+        out += octave_up
+
         # Normalise before envelope so envelope shapes the dynamics
-        out = out / (len(midi_notes) * self.voices) * 2.0
+        n_voices_total = len(midi_notes) * self.voices + len(midi_notes)  # main + octave layer
+        out = out / n_voices_total * 2.0
 
         # Slow LFO on filter cutoff for movement
         lfo_rate = np.random.uniform(0.06, 0.15)  # Hz
