@@ -37,8 +37,14 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         "--mood",
         "-m",
         default="melancholic",
-        choices=["melancholic", "paranoid", "ethereal"],
+        choices=["melancholic", "paranoid", "ethereal", "watts"],
         help="Mood preset (default: melancholic)",
+    )
+    p.add_argument(
+        "--lyrics",
+        default=None,
+        choices=["abstract", "watts"],
+        help="Lyric style (default: from mood config, usually abstract)",
     )
     p.add_argument(
         "--bpm",
@@ -71,7 +77,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p.add_argument(
         "--voice",
         default=None,
-        choices=["headache", "spectral", "broken_radio", "clean"],
+        choices=["headache", "spectral", "broken_radio", "clean", "watts"],
         help="Vocal processing preset (default: from mood config)",
     )
     p.add_argument(
@@ -109,6 +115,8 @@ def main(argv: list[str] | None = None) -> None:
         extra["release"] = True
     if args.voice:
         extra["voice"] = args.voice
+    if args.lyrics:
+        extra["lyrics_style"] = args.lyrics
 
     config = build_config(
         mood=args.mood,

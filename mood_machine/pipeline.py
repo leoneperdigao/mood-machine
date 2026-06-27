@@ -15,13 +15,18 @@ import numpy as np
 
 from mood_machine.config import MoodConfig
 from mood_machine.lyrics.generator import LyricGenerator
+from mood_machine.lyrics.watts import WattsLyricGenerator
 from mood_machine.mixing.mixer import Mixer
 from mood_machine.quality import run_quality_check
 from mood_machine.release import package_release
 from mood_machine.sequencer.arranger import Arranger
 from mood_machine.synth.core import SAMPLE_RATE
 from mood_machine.vocals.engine import get_vocal_engine
-from mood_machine.vocals.processor import VocalProcessor, split_into_sentences
+from mood_machine.vocals.processor import (
+    VocalProcessor,
+    get_voice_preset,
+    split_into_sentences,
+)
 
 
 class MoodMachinePipeline:
@@ -69,7 +74,11 @@ class MoodMachinePipeline:
 
         # ── 1. Generate lyrics ───────────────────────────────────────
         print("[1/5] Generating lyrics …")
-        lyric_gen = LyricGenerator(mood=self.config.mood)
+        lyrics_style = self.config.get("lyrics_style", "abstract")
+        if lyrics_style == "watts":
+            lyric_gen = WattsLyricGenerator()
+        else:
+            lyric_gen = LyricGenerator(mood=self.config.mood)
         title = lyric_gen.generate_title()
         result["title"] = title
         print(f"      Title: {title}")
@@ -94,11 +103,25 @@ class MoodMachinePipeline:
         engine_name = self.config.get("vocal_engine", "edge-tts")
         if engine_name is None:
             engine_name = "edge-tts"
+        voc_cfg = self.config.get("vocals", {})
+        if not isinstance(voc_cfg, dict):
+            voc_cfg = {}
         print(f"[2/6] Synthesising vocals (engine={engine_name}) …")
 
-        vocal_engine = get_vocal_engine(engine_name)
+        vocal_engine = get_vocal_engine(
+            engine_name,
+            voice=voc_cfg.get("tts_voice"),
+            rate=voc_cfg.get("tts_rate"),
+        )
 
-        if vocal_engine.prefers_verse_level:
+        # Decide synthesis granularity: deliberate-pacing presets (e.g. watts)
+        # synthesise sentence-by-sentence so the processor inserts breaths/pauses
+        # between lines, even for engines that otherwise prefer whole verses.
+        voice_name = self.config.get("voice", "headache") or "headache"
+        preset_obj = get_voice_preset(voice_name)
+        use_sentence_level = (not vocal_engine.prefers_verse_level) or preset_obj.deliberate_pacing
+
+        if not use_sentence_level:
             # ── Neural TTS: full verse at once (better prosody) ──────
             raw_verse_sentences: list[list[np.ndarray]] = []
             for i, verse_text in enumerate(verses, 1):
@@ -174,6 +197,7 @@ class MoodMachinePipeline:
             levels=self.config.get("levels", None),
             bpm=self.config.bpm,
             vocal_reverb_wet=voc_cfg.get("reverb_wet", 0.40),
+            vocal_reverb_room=voc_cfg.get("reverb_room", 0.35),
             vocal_delay_wet=voc_cfg.get("delay_wet", 0.15),
             vocal_delay_beats=voc_cfg.get("delay_time_beats", 3),
             sr=self.sr,

@@ -288,17 +288,30 @@ def _run_async(coro):
 _FALLBACK_CHAIN = ["edge-tts", "piper", "gtts", "pyttsx3", "silent"]
 
 
-def get_vocal_engine(name: str = "edge-tts", **kwargs) -> VocalEngine:
+def get_vocal_engine(
+    name: str = "edge-tts",
+    voice: str | None = None,
+    rate: str | None = None,
+    **kwargs,
+) -> VocalEngine:
     """Instantiate a vocal engine by name.
 
     Fallback chain: edge-tts -> piper -> gtts -> pyttsx3 -> silent.
     Each engine is tried in order; if unavailable, the next is attempted.
+
+    *voice*/*rate* apply only to edge-tts (other engines ignore them, so they
+    never crash when Watts mode falls back).
     """
     if name == "edge-tts":
         try:
             import edge_tts  # noqa: F401
 
-            return EdgeTTSEngine(**kwargs)
+            edge_kwargs = dict(kwargs)
+            if voice:
+                edge_kwargs["voice"] = voice
+            if rate:
+                edge_kwargs["rate"] = rate
+            return EdgeTTSEngine(**edge_kwargs)
         except ImportError:
             print("[vocals] edge-tts not installed -- falling back to piper")
             name = "piper"

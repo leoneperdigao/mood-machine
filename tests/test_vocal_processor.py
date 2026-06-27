@@ -292,3 +292,16 @@ class TestStutter:
         audio = _test_vocal(duration=3.0)
         stuttered = proc._stutter(audio)
         assert not np.array_equal(stuttered, audio)
+
+
+def test_watts_preset_is_calm_and_paced():
+    p = get_voice_preset("watts")
+    assert p.name == "watts"
+    assert p.vibrato_depth_cents == 0.0  # no synthetic tremor
+    assert p.deliberate_pacing is True
+    assert p.pause_ms >= 500.0
+
+
+def test_headache_vibrato_dialed_back():
+    p = get_voice_preset("headache")
+    assert p.vibrato_depth_cents <= 5.0  # was 8.0 — subtler on neural voice

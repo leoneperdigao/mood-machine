@@ -21,6 +21,7 @@ _CONFIG_DIR = _PROJECT_ROOT / "config" / "moods"
 
 DEFAULTS: dict[str, Any] = {
     "mood": "melancholic",
+    "lyrics_style": "abstract",  # "abstract" | "watts"
     "bpm": 78,
     "key": "Am",
     "time_signature": "4/4",
@@ -31,16 +32,38 @@ DEFAULTS: dict[str, Any] = {
         "pad_detune_cents": 7,
         "bass_character": "warm",
         "drum_tone": "dark",
+        # -- Humanisation (instrumental backing) --
+        "bass_timing_offset_ms": 8.0,  # bass sits behind the beat
+        "bass_detune_cents": 4.0,  # per-note tuning offset
+        "bass_drift_cents": 5.0,  # slow intra-note pitch drift depth
+        "bass_glide": False,  # portamento between notes
+        "bass_filter_env_depth": 0.4,  # velocity-tracked cutoff movement
+        "env_jitter": 0.15,  # per-note A/D/R micro-variation fraction
+        "pad_lfo_method": "morph",  # "morph" | "static"
     },
     "drums": {
         "pattern_style": "sparse",
         "swing": 0.60,
         "velocity_variation": 0.20,
         "hihat_density": 0.5,
+        # -- Humanisation --
+        "accent_depth": 0.35,  # extra accent/ghost contrast for hi-hats
+        "ghost_depth": 0.55,  # velocity floor for weak off-beats
+        "timing_drift_ms": 6.0,  # correlated tempo-drift amplitude
+        "micro_jitter_ms": 1.5,  # independent per-hit jitter
+        "drop_prob": 0.05,  # chance of dropping a weak hit
+        "ghost_add_prob": 0.04,  # chance of adding a ghost hit
+        "fill_every": 8,  # phrase length in bars (for fills)
+        "fill_prob": 0.5,  # chance of a fill at a phrase end
+        "variant_pool": 3,  # pre-rendered one-shot variants per drum
+        "bass_variation_prob": 0.10,  # chance of a bass pickup note
     },
     "vocals": {
         "tts_speed": "slow",
+        "tts_voice": "en-GB-RyanNeural",  # edge-tts voice
+        "tts_rate": "-8%",  # edge-tts speaking rate
         "reverb_wet": 0.40,
+        "reverb_room": 0.35,  # vocal reverb room size (larger = hall)
         "delay_wet": 0.15,
         "delay_time_beats": 3,
     },

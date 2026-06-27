@@ -68,3 +68,18 @@ class TestBuildConfig:
         cfg = build_config(bpm=120)
         # At 120 BPM, 4 beats = 2 seconds
         assert cfg.seconds_per_bar == pytest.approx(2.0)
+
+
+def test_lyrics_style_default_and_override():
+    cfg = build_config(mood="melancholic")
+    assert cfg.get("lyrics_style", "abstract") == "abstract"
+
+    cfg2 = build_config(mood="melancholic", extra_overrides={"lyrics_style": "watts"})
+    assert cfg2.get("lyrics_style") == "watts"
+
+
+def test_watts_mood_loads_and_bundles():
+    cfg = build_config(mood="watts")
+    assert cfg.get("lyrics_style") == "watts"
+    assert cfg.get("voice") == "watts"
+    assert cfg.get("vocals.tts_voice") == "en-GB-ThomasNeural"

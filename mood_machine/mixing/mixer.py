@@ -41,6 +41,7 @@ class Mixer:
         levels: dict[str, float] | None = None,
         bpm: float = 78.0,
         vocal_reverb_wet: float = 0.40,
+        vocal_reverb_room: float = 0.35,
         vocal_delay_wet: float = 0.15,
         vocal_delay_beats: int = 3,
         sr: int = SAMPLE_RATE,
@@ -49,6 +50,7 @@ class Mixer:
         self.levels = levels or {}
         self.bpm = bpm
         self.vocal_reverb_wet = vocal_reverb_wet
+        self.vocal_reverb_room = vocal_reverb_room
         self.vocal_delay_wet = vocal_delay_wet
         self.vocal_delay_beats = vocal_delay_beats
         self.sr = sr
@@ -119,7 +121,7 @@ class Mixer:
                 audio = effects.reverb(
                     audio,
                     wet=self.vocal_reverb_wet,
-                    room_size=0.35,
+                    room_size=self.vocal_reverb_room,
                     damping=0.7,
                     sr=self.sr,
                 )

@@ -128,6 +128,9 @@ class VoicePreset:
     tempo_sync: bool = True
     phrase_gap_beats: float = 2.0
 
+    # ── Pacing ────────────────────────────────────────────────────────
+    deliberate_pacing: bool = False  # synth sentence-by-sentence for gaps between lines
+
     # ── Granular / chop (very sparse — human first, glitch second) ───
     chop_probability: float = 0.04
     stutter_repeats: int = 2
@@ -160,8 +163,8 @@ VOICE_PRESETS: dict[str, VoicePreset] = {
         pitch_shift_semitones=-0.5,
         pitch_drift_cents=8.0,
         vibrato_rate_hz=5.0,
-        vibrato_depth_cents=8.0,
-        vibrato_onset_ms=400.0,
+        vibrato_depth_cents=4.0,
+        vibrato_onset_ms=300.0,
         pace_drift=0.10,
         pace_bias=0.03,  # slightly rushed = anxious energy
         breath_probability=0.75,
@@ -263,6 +266,35 @@ VOICE_PRESETS: dict[str, VoicePreset] = {
         normalize_peak=0.85,
         pre_saturation=1.0,
         noise_floor=0.0,
+    ),
+    # Watts: warm, steady, contemplative — calm spoken-word philosophy
+    "watts": VoicePreset(
+        name="watts",
+        pitch_shift_semitones=0.0,
+        pitch_drift_cents=2.0,
+        vibrato_rate_hz=0.0,
+        vibrato_depth_cents=0.0,
+        vibrato_onset_ms=0.0,
+        pace_drift=0.06,
+        pace_bias=-0.05,  # unhurried
+        breath_probability=0.55,
+        breath_duration_ms=420.0,
+        breath_volume=0.030,
+        breath_pitch_hz=150.0,
+        dynamic_range=0.12,
+        emotional_arc=False,
+        pause_ms=600.0,
+        pause_variation=0.30,
+        tempo_sync=True,
+        phrase_gap_beats=3.0,
+        chop_probability=0.0,
+        bitcrush_bits=0,
+        lowpass_freq=12000.0,
+        highpass_freq=70.0,
+        normalize_peak=0.90,
+        pre_saturation=1.05,
+        noise_floor=0.0,
+        deliberate_pacing=True,
     ),
 }
 

@@ -158,3 +158,13 @@ class TestMixer:
         path = mixer.export_wav(master, tmp_path / "test.wav")
         assert path.exists()
         assert path.suffix == ".wav"
+
+
+def test_mixer_accepts_vocal_reverb_room():
+    import numpy as np
+
+    from mood_machine.mixing.mixer import Mixer
+
+    stems = {"vocals": np.zeros(1000), "kick": np.zeros(1000)}
+    m = Mixer(stems=stems, vocal_reverb_room=0.7)
+    assert m.vocal_reverb_room == 0.7
