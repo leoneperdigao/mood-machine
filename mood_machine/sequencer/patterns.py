@@ -110,6 +110,102 @@ def get_drum_patterns(style: str = "standard") -> dict[str, list[float]]:
     return DRUM_PATTERNS.get(style, DRUM_PATTERNS["standard"])
 
 
+# ------------------------------------------------------------------------- #
+#  Accent structure — musical emphasis across the 16-step bar
+# ------------------------------------------------------------------------- #
+
+# "Importance" of each 16th-note position: 1.0 = strongest (down-/back-beats),
+# low values = ghosted off-beats.  A real player hits beat 1 hardest, the
+# back-beats (2 & 4) firmly, and the in-between notes softly.
+ACCENT_CURVE: list[float] = [
+    1.00,
+    0.10,
+    0.45,
+    0.10,  # beat 1  + e & a
+    0.85,
+    0.10,
+    0.45,
+    0.25,  # beat 2 (back-beat)
+    0.70,
+    0.10,
+    0.45,
+    0.10,  # beat 3
+    0.85,
+    0.10,
+    0.50,
+    0.30,  # beat 4 (back-beat) + a pickup into the bar
+]
+
+
+def accent_weight(
+    step: int,
+    inst: str = "kick",
+    accent_depth: float = 0.35,
+    ghost_depth: float = 0.55,
+) -> float:
+    """Velocity multiplier for a hit at *step*, by musical importance.
+
+    Strong beats are pushed slightly *above* nominal (accent) while off-beats
+    drop toward *ghost_depth*, so overall energy is roughly preserved (ghosting
+    everything would gut the treble and unbalance the mix).  *accent_depth*
+    scales how far the accents reach above 1.0.  Hi-hats keep a higher floor so
+    the top end stays present, but still breathe with the groove.
+    """
+    importance = ACCENT_CURVE[step % len(ACCENT_CURVE)]
+    if inst == "kick":
+        # Keep the kick solid: subtle dynamics only.  Boosting it above nominal
+        # would inflate the sub and unbalance the mix toward bass-heavy.
+        floor, peak = 0.82, 1.0
+    elif inst == "hihat":
+        # Hats are the main treble source - keep them present for mix balance.
+        floor, peak = ghost_depth + 0.20, 1.0 + accent_depth * 0.25
+    else:
+        # Snare/clap carry the back-beat: accent above nominal, ghost the rest.
+        floor, peak = ghost_depth, 1.0 + accent_depth * 0.5
+    return floor + (peak - floor) * importance
+
+
+# Drum fills — short one-bar variants played at phrase boundaries.  Built only
+# from the synth one-shots the arranger wires up (no tom synth exists), so they
+# lean on snare rolls, open hats and claps.  Each fill is a {inst: [16 vels]}.
+def get_drum_fill(index: int) -> dict[str, list[float]]:
+    """Return one of several one-bar drum fills, selected by *index*.
+
+    The fill is meant to replace the final bar of a phrase, so it keeps a solid
+    down-beat and builds tension over the back half of the bar.  The caller
+    draws *index* from the seeded RNG so draw ordering stays deterministic.
+    """
+    o = 0.0
+    fills = [
+        # Snare roll building over beat 4
+        {
+            "kick": _v([2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]),
+            "snare": [o, o, o, o, o, o, o, o, 0.45, 0.5, 0.6, 0.65, 0.75, 0.8, 0.9, 0.95],
+            "hihat": _v([1, 0, 1, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0]),
+            "clap": _v([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]),
+        },
+        # Off-beat snare/clap stabs with an open-hat lift
+        {
+            "kick": _v([2, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0]),
+            "snare": [o, o, o, o, 0.8, o, o, o, o, o, 0.7, o, o, o, 0.85, o],
+            "hihat_open": [o] * 12 + [0.7, o, 0.8, o],
+            "clap": [o, o, o, o, o, o, o, o, o, o, o, o, 0.8, o, o, 0.9],
+        },
+        # Stutter snare triplets into the down-beat
+        {
+            "kick": _v([2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]),
+            "snare": [o, o, o, o, o, o, o, o, o, o, 0.6, 0.6, 0.7, 0.75, 0.85, 0.95],
+            "hihat": _v([1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0]),
+            "clap": _v([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]),
+        },
+    ]
+    return fills[index % len(fills)]
+
+
+# Number of distinct fills available (callers draw an index in [0, this)).
+NUM_DRUM_FILLS: int = 3
+
+
 # ========================================================================= #
 #  Bass patterns
 # ========================================================================= #

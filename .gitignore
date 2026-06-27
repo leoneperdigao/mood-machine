@@ -22,3 +22,8 @@ output/*
 !output/.gitkeep
 samples/*
 !samples/.gitkeep
+
+# Local scratch / agent artifacts
+ab_check/
+.claude/
+1clear

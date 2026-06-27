@@ -12,8 +12,11 @@ from typing import Any
 import numpy as np
 
 from mood_machine.sequencer.patterns import (
+    NUM_DRUM_FILLS,
+    accent_weight,
     get_bass_pattern,
     get_chord_progression,
+    get_drum_fill,
     get_drum_patterns,
 )
 from mood_machine.synth.bass import BassSynthesizer
@@ -130,6 +133,23 @@ class Arranger:
             character=synth_cfg.get("bass_character", "warm")
             if isinstance(synth_cfg, dict)
             else "warm",
+            timing_offset_ms=synth_cfg.get("bass_timing_offset_ms", 8.0)
+            if isinstance(synth_cfg, dict)
+            else 8.0,
+            drift_ms=4.0,  # subtle per-bar bass drift
+            detune_cents=synth_cfg.get("bass_detune_cents", 4.0)
+            if isinstance(synth_cfg, dict)
+            else 4.0,
+            drift_cents=synth_cfg.get("bass_drift_cents", 5.0)
+            if isinstance(synth_cfg, dict)
+            else 5.0,
+            env_jitter=synth_cfg.get("env_jitter", 0.15) if isinstance(synth_cfg, dict) else 0.15,
+            glide=bool(synth_cfg.get("bass_glide", False))
+            if isinstance(synth_cfg, dict)
+            else False,
+            filter_env_depth=synth_cfg.get("bass_filter_env_depth", 0.4)
+            if isinstance(synth_cfg, dict)
+            else 0.4,
         )
         self.pads = PadSynthesizer(
             sr=sr,
@@ -139,6 +159,12 @@ class Arranger:
             else 1500,
             attack=synth_cfg.get("pad_attack", 1.0) if isinstance(synth_cfg, dict) else 1.0,
             release=synth_cfg.get("pad_release", 2.0) if isinstance(synth_cfg, dict) else 2.0,
+            env_jitter=synth_cfg.get("env_jitter", 0.15) * 0.6
+            if isinstance(synth_cfg, dict)
+            else 0.10,
+            lfo_method=synth_cfg.get("pad_lfo_method", "morph")
+            if isinstance(synth_cfg, dict)
+            else "morph",
         )
         self.textures = TextureGenerator(sr=sr)
 
@@ -298,58 +324,127 @@ class Arranger:
         swing: float = 0.58,
         vel_var: float = 0.2,
     ) -> dict[str, np.ndarray]:
-        """Render drum pattern for *bars* bars with swing and humanisation."""
+        """Render drum pattern for *bars* bars with swing and humanisation.
+
+        Humanisation layers (all seeded via ``np.random``):
+
+        * **Accents** - a musical velocity curve emphasises down-/back-beats and
+          ghosts the off-beats (instead of flat random velocity).
+        * **Correlated drift** - a slow per-bar timing random-walk (tempo
+          "breathing") plus a small independent per-hit jitter, rather than pure
+          white-noise jitter.  The kick drifts less than the hats/snare.
+        """
         step_dur = 60.0 / self.bpm / 4  # 16th note duration
         bar_samples = int(self.spb * self.sr)
         total = bar_samples * bars
 
-        result: dict[str, np.ndarray] = {}
+        # -- Humanisation knobs --------------------------------------------
+        accent_depth = float(self.config.get("drums.accent_depth", 0.35) or 0.35)
+        ghost_depth = float(self.config.get("drums.ghost_depth", 0.55) or 0.55)
+        drift_ms = float(self.config.get("drums.timing_drift_ms", 6.0) or 0.0)
+        micro_ms = float(self.config.get("drums.micro_jitter_ms", 1.5) or 0.0)
+        max_drift_s = min(drift_ms * 2.0, 12.0) / 1000.0  # hard bound, <= 12 ms
+        drop_prob = float(self.config.get("drums.drop_prob", 0.05) or 0.0)
+        ghost_add_prob = float(self.config.get("drums.ghost_add_prob", 0.04) or 0.0)
+        fill_every = int(self.config.get("drums.fill_every", 8) or 0)
+        fill_prob = float(self.config.get("drums.fill_prob", 0.5) or 0.0)
+        pool_n = max(1, int(self.config.get("drums.variant_pool", 3) or 1))
 
-        # Pre-render one-shots
+        # Pre-render a *pool* of one-shot variants per drum so repeated hits are
+        # not the bit-identical "machine-gun" sample.  Snare/hats/clap vary via
+        # their own internal noise/phase randomisation; the kick is otherwise
+        # deterministic, so nudge its pitch/punch per variant.
         sounds = {
-            "kick": self.drums.kick(),
-            "snare": self.drums.snare(),
-            "hihat": self.drums.hihat_closed(),
-            "clap": self.drums.clap(),
+            "kick": [
+                self.drums.kick(
+                    pitch=52.0 + np.random.uniform(-1.5, 1.5),
+                    punch=float(np.clip(0.8 + np.random.uniform(-0.08, 0.08), 0.5, 1.0)),
+                )
+                for _ in range(pool_n)
+            ],
+            "snare": [self.drums.snare() for _ in range(pool_n)],
+            "hihat": [self.drums.hihat_closed() for _ in range(pool_n)],
+            "hihat_open": [self.drums.hihat_open() for _ in range(pool_n)],
+            "clap": [self.drums.clap() for _ in range(pool_n)],
+        }
+        stem_of = {
+            "kick": "kick",
+            "snare": "snare",
+            "hihat": "hihat",
+            "hihat_open": "hihat",
+            "clap": "clap",
+        }
+        result: dict[str, np.ndarray] = {
+            k: np.zeros(total) for k in ("kick", "snare", "hihat", "clap")
         }
 
-        for inst, velocities in pattern.items():
-            if inst not in sounds:
-                continue
-            stem = np.zeros(total)
-            one_shot = sounds[inst]
+        # -- Per-bar fill plan (decided once so every instrument agrees) ----
+        # Always draw the deciding number so the RNG stream is stable.
+        fill_plan: list[dict | None] = []
+        for bar_i in range(bars):
+            r = np.random.random()
+            if fill_every > 0 and (bar_i + 1) % fill_every == 0 and r < fill_prob:
+                idx = int(np.random.randint(0, NUM_DRUM_FILLS))
+                fill_plan.append(get_drum_fill(idx))
+            else:
+                fill_plan.append(None)
 
-            for bar_i in range(bars):
+        strong_steps = {0, 4, 8, 12}
+
+        def place(stem: np.ndarray, one_shot: np.ndarray, time_s: float, v: float) -> None:
+            pos = max(0, int(time_s * self.sr))
+            hit = one_shot * v
+            end = min(pos + len(hit), total)
+            if end > pos:
+                stem[pos:end] += hit[: end - pos]
+
+        for bar_i in range(bars):
+            fill = fill_plan[bar_i]
+            bar_pattern = fill if fill is not None else pattern
+            for inst, velocities in bar_pattern.items():
+                if inst not in stem_of:
+                    continue
+                stem = result[stem_of[inst]]
+                variants = sounds[inst]
+                accent_inst = "hihat" if inst in ("hihat", "hihat_open") else inst
+                # Kick anchors the beat: tighter drift than the hand percussion.
+                inst_drift_scale = 0.45 if inst == "kick" else 1.0
+                walk = np.cumsum(np.random.normal(0.0, drift_ms / 1000.0 * 0.4, 16))
+                walk -= walk.mean()
+                walk = np.clip(walk * inst_drift_scale, -max_drift_s, max_drift_s)
+
                 for step, vel in enumerate(velocities):
                     if vel < 0.01:
                         continue
 
-                    # Apply velocity variation
-                    v = vel * (1.0 + np.random.uniform(-vel_var, vel_var))
+                    # Occasionally drop a weak hit (never on a strong beat or in a
+                    # fill bar).  Always draw so the stream stays aligned.
+                    drop_r = np.random.random()
+                    if fill is None and step not in strong_steps and drop_r < drop_prob:
+                        continue
+
+                    weight = accent_weight(step, accent_inst, accent_depth, ghost_depth)
+                    v = vel * weight * (1.0 + np.random.normal(0.0, vel_var * 0.5))
                     v = np.clip(v, 0.05, 1.0)
 
-                    # Swing: delay odd-numbered 8th-note positions
-                    # Steps 1,3,5,7,9,11,13,15 are the off-beats in 16th-note grid
-                    # But typically swing applies to the "and" of each beat (steps 2,6,10,14)
-                    swing_offset = 0.0
-                    if step % 2 == 1:
-                        swing_offset = (swing - 0.5) * step_dur * 2
+                    swing_offset = (swing - 0.5) * step_dur * 2 if step % 2 == 1 else 0.0
+                    micro = np.random.normal(0.0, micro_ms / 1000.0)
+                    time_s = bar_i * self.spb + step * step_dur + swing_offset + walk[step] + micro
+                    one_shot = variants[int(np.random.randint(0, len(variants)))]
+                    place(stem, one_shot, time_s, v)
 
-                    # Timing jitter for humanisation
-                    jitter = np.random.uniform(-0.004, 0.004)
-
-                    time_s = bar_i * self.spb + step * step_dur + swing_offset + jitter
-                    pos = int(time_s * self.sr)
-                    if pos < 0:
-                        pos = 0
-
-                    hit = one_shot * v
-                    end = min(pos + len(hit), total)
-                    src_len = end - pos
-                    if src_len > 0:
-                        stem[pos:end] += hit[:src_len]
-
-            result[inst] = stem
+                # Occasionally add a soft ghost note on an empty off-beat (kick/snare
+                # only).  Always draw the decision so the stream stays aligned.
+                add_r = np.random.random()
+                if fill is None and inst in ("kick", "snare") and add_r < ghost_add_prob:
+                    empty = [s for s in (3, 7, 10, 11, 14, 15) if velocities[s] < 0.01]
+                    if empty:
+                        gs = empty[int(np.random.randint(0, len(empty)))]
+                        gv = ghost_depth * 0.6 * (1.0 + np.random.normal(0.0, 0.1))
+                        swing_offset = (swing - 0.5) * step_dur * 2 if gs % 2 == 1 else 0.0
+                        time_s = bar_i * self.spb + gs * step_dur + swing_offset + walk[gs]
+                        one_shot = variants[int(np.random.randint(0, len(variants)))]
+                        place(stem, one_shot, time_s, float(np.clip(gv, 0.05, 0.6)))
 
         return result
 
@@ -376,9 +471,30 @@ class Arranger:
         if prog_len == 0:
             return out
 
+        variation_prob = float(self.config.get("drums.bass_variation_prob", 0.10) or 0.0)
+
         for bar_i in range(section_bars):
             root = prog_roots[bar_i % prog_len]
             pattern = get_bass_pattern(root, style)
+
+            # Occasionally add a pickup (approach) note on the last 16th leading
+            # into the next bar's root - a bassist's "walk-up" feel.  Always draw
+            # so the RNG stream stays aligned.
+            if np.random.random() < variation_prob:
+                next_root = prog_roots[(bar_i + 1) % prog_len]
+                # Approach from a whole step below the target when stepping up,
+                # otherwise a semitone below - keeps it inside the harmony.
+                approach = next_root - (2 if next_root >= root else 1)
+                pattern = [
+                    *pattern,
+                    {
+                        "step": 15,
+                        "midi": approach,
+                        "duration_steps": 1,
+                        "velocity": 0.55,
+                    },
+                ]
+
             bar_audio = self.bass.render_pattern(pattern, self.bpm, bars=1)
             offset = bar_i * bar_samples
             end = min(offset + len(bar_audio), total)

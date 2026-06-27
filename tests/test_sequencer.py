@@ -85,3 +85,49 @@ class TestArranger:
         assert len(DEFAULT_ARRANGEMENT) > 0
         total_bars = sum(bars for _, bars in DEFAULT_ARRANGEMENT)
         assert total_bars > 0
+
+
+class TestHumanisation:
+    """The backing humanisation must be alive (bars vary) yet reproducible."""
+
+    def _drum_render(self, seed: int, bars: int = 16):
+        cfg = build_config(mood="melancholic", bpm=120, seed=seed)
+        np.random.seed(seed)
+        arr = Arranger(bpm=120, config=cfg)
+        return arr, arr._render_drums(get_drum_patterns("full"), bars=bars, swing=0.6, vel_var=0.2)
+
+    def test_render_is_deterministic_under_seed(self):
+        # Same seed -> bit-identical stems (humanisation draws from seeded RNG).
+        _, a = self._drum_render(42)
+        _, b = self._drum_render(42)
+        assert a.keys() == b.keys()
+        for k in a:
+            assert np.array_equal(a[k], b[k]), f"{k} not reproducible under a fixed seed"
+
+    def test_bars_are_not_identical(self):
+        # Two consecutive verse bars must differ — proves the humanisation
+        # (accents, drift, drops/adds) is active rather than a literal repeat.
+        arr, stems = self._drum_render(7)
+        bar = int(arr.spb * arr.sr)
+        hh = stems["hihat"]
+        bar0, bar1 = hh[:bar], hh[bar : 2 * bar]
+        assert not np.allclose(bar0, bar1)
+
+    def test_bass_is_deterministic_under_seed(self):
+        from mood_machine.synth.bass import BassSynthesizer
+
+        pattern = get_bass_pattern(33, "standard")
+        kw = dict(
+            character="warm",
+            timing_offset_ms=8,
+            drift_ms=4,
+            detune_cents=4,
+            drift_cents=5,
+            env_jitter=0.15,
+        )
+
+        def render():
+            np.random.seed(99)
+            return BassSynthesizer(**kw).render_pattern(pattern, 120, bars=8)
+
+        assert np.array_equal(render(), render())

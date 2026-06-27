@@ -29,6 +29,8 @@ class PadSynthesizer:
         filter_cutoff: float = 1500.0,
         attack: float = 1.0,
         release: float = 2.0,
+        env_jitter: float = 0.0,
+        lfo_method: str = "static",
     ) -> None:
         self.sr = sr
         self.detune_cents = detune_cents
@@ -36,6 +38,8 @@ class PadSynthesizer:
         self.filter_cutoff = filter_cutoff
         self.attack = attack
         self.release = release
+        self.env_jitter = env_jitter  # per-chord A/R micro-variation fraction
+        self.lfo_method = lfo_method  # "morph" (moving filter) | "static"
 
     # --------------------------------------------------------------------- #
     # Single chord
@@ -74,25 +78,40 @@ class PadSynthesizer:
         # Normalise before envelope so envelope shapes the dynamics
         out = out / (len(midi_notes) * self.voices) * 2.0
 
-        # Slow LFO on filter cutoff for movement
-        lfo_rate = np.random.uniform(0.06, 0.15)  # Hz
-        lfo_depth = self.filter_cutoff * 0.25
+        # Slow LFO on filter cutoff for movement.  Rate is fast enough that a
+        # chord gets close to a full sweep; depth dips toward the harmonics so
+        # the motion is actually audible.  A random start phase keeps each chord
+        # from sweeping identically.
+        lfo_rate = np.random.uniform(0.10, 0.28)  # Hz
+        lfo_phase = np.random.uniform(0, 2 * np.pi)
+        lfo_depth = self.filter_cutoff * 0.45
         t_full = np.arange(n) / self.sr
-        cutoff_mod = self.filter_cutoff + lfo_depth * np.sin(2 * np.pi * lfo_rate * t_full)
-
-        # Apply time-varying filter (approximate: use average cutoff)
-        avg_cutoff = float(np.mean(cutoff_mod))
-        out = lowpass(out, avg_cutoff, self.sr, order=3)
-
-        # ADSR envelope
-        env = adsr(
-            n,
-            attack=self.attack,
-            decay=0.3,
-            sustain=0.75,
-            release=self.release,
-            sr=self.sr,
+        cutoff_mod = self.filter_cutoff + lfo_depth * np.sin(
+            2 * np.pi * lfo_rate * t_full + lfo_phase
         )
+
+        if self.lfo_method == "morph":
+            # Genuine time-varying filter via a two-filter morph: pre-filter at
+            # the cutoff extremes, then crossfade with the LFO.  Two passes, no
+            # clicks - the pad actually breathes (the old code averaged the LFO
+            # into a single static cutoff, killing the movement).
+            lo_cut = max(40.0, self.filter_cutoff - lfo_depth)
+            hi_cut = self.filter_cutoff + lfo_depth
+            lo = lowpass(out, lo_cut, self.sr, order=3)
+            hi = lowpass(out, hi_cut, self.sr, order=3)
+            mix = np.clip((cutoff_mod - lo_cut) / (hi_cut - lo_cut), 0.0, 1.0)
+            out = lo * (1.0 - mix) + hi * mix
+        else:
+            # Static approximation (average cutoff).
+            out = lowpass(out, float(np.mean(cutoff_mod)), self.sr, order=3)
+
+        # ADSR envelope - with a touch of per-chord micro-variation so repeats
+        # don't articulate identically.
+        j = self.env_jitter
+        attack = float(np.clip(self.attack * (1.0 + np.random.normal(0.0, j)), 0.1, 4.0))
+        decay = float(np.clip(0.3 * (1.0 + np.random.normal(0.0, j)), 0.1, 1.0))
+        release = float(np.clip(self.release * (1.0 + np.random.normal(0.0, j)), 0.2, 4.0))
+        env = adsr(n, attack=attack, decay=decay, sustain=0.75, release=release, sr=self.sr)
         out *= env * velocity
 
         # Subtle noise layer for "air"
